@@ -45,6 +45,21 @@ for (const [art, e] of Object.entries(EBENEN)) {
   if (e.ohneKwMarkieren) e.iconUnbekannt = L.divIcon({ className: `m m-${e.klasse} unbekannt`, html: "?", iconSize: [24, 24] });
 }
 let kombiAn = false;
+const radien = L.layerGroup().addTo(karte), malen = L.canvas({ padding: 0.3 });
+function zeichneRadien() {
+  radien.clearLayers();
+  const info = document.getElementById("radius-info");
+  info.hidden = !kombiAn; info.textContent = `⚡+🍴 Kombi-Radius ${mText(KOMBI_M)}`;
+  if (!kombiAn || karte.getZoom() < 13) return;
+  const b = karte.getBounds().pad(0.3);
+  for (const [art, e] of Object.entries(EBENEN)) {
+    if (e.typ !== "lader" || !an[art]) continue;
+    for (const p of daten[art]) if (p.treffer && b.contains([p.la, p.lo]))
+      radien.addLayer(L.circle([p.la, p.lo], { radius: KOMBI_M, renderer: malen, interactive: false,
+        color: "#ffbc0d", weight: 1.5, dashArray: "5 5", fillColor: "#ffbc0d", fillOpacity: 0.06 }));
+  }
+}
+karte.on("moveend", zeichneRadien);
 
 function popupLader(p, e) {
   const info = [p.kw ? `bis ${p.kw} kW${p.kw >= 150 ? " · Schnelllader" : ""}` : e.ohneKwMarkieren ? "❔ Leistung unbekannt (keine Angabe in OSM)" : "",
@@ -114,6 +129,7 @@ function fuelle() {
     e.gruppe.addLayers(daten[art].filter((p) => !kombiAn || passt(p)).map((p) => marker(p, e)));
   }
   document.getElementById("z-kombi").textContent = zahl(kombi);
+  zeichneRadien();
 }
 
 function sichtbar() {

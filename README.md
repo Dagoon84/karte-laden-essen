@@ -1,4 +1,4 @@
-# 🗺️ Karte · Laden & Essen
+# 🗺️ Essen & Laden
 
 Interaktive Deutschlandkarte mit Ladesäulen und Schnellrestaurants – und einem **Kombi-Filter**: nur Restaurants, die eine Ladesäule in der Nähe haben (50 m – 1 km einstellbar).
 

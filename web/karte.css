@@ -58,6 +58,8 @@ body {
 .punkt.tesla { background: var(--tesla); box-shadow: 0 0 0 2px #fff inset; }
 .punkt.kfc { background: var(--kfc); box-shadow: 0 0 0 2px #fff inset; }
 #kombi .zahl { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 6px; font-variant-numeric: tabular-nums; }
+#radius-info { color: var(--mcd); font-weight: 600; }
+.radius-kreis { pointer-events: none; }
 #kombi.an { border-color: var(--mcd); color: var(--mcd); background: rgba(255,188,13,.14); }
 
 #karte { flex: 1; background: #1a1d24; }
@@ -115,9 +117,12 @@ body {
 .ich { width: 18px; height: 18px; border-radius: 50%; background: #338ced; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(51,140,237,.3); }
 
 /* Handy: flacher Kopf, Text im Standort-Knopf weg */
+@media (max-width: 360px) { .kopfzeile { gap: 4px !important; padding-left: 8px !important; padding-right: 8px !important; } .kopf-rechts { gap: 4px !important; } .kopfzeile h1 { font-size: 15px !important; } .kopf-btn { padding: 0 7px !important; } .kopfzeile .dash-btn { width: 46px; } .kopfzeile h1 .logo { display: none; } }
 @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
   .kopfzeile { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 6px; }
-  .kopfzeile h1 { font-size: 20px; }
+  .kopfzeile { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+  .kopfzeile h1 { font-size: 20px; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; }
+  .kopf-rechts { gap: 6px; }
   .kopf-btn .txt { display: none; }
   .gruppe-label { min-width: 0; font-size: 17px; }
   .gruppe-label .txt, #kombi .zahl { display: none; }

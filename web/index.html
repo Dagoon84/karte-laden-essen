@@ -4,18 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#0b0d12" />
-    <title>Karte · Laden & Essen</title>
+    <title>Essen & Laden</title>
     <link rel="stylesheet" href="heim.css" />
     <script src="heim.js"></script>
     <link rel="stylesheet" href="lib/leaflet.css" />
     <link rel="stylesheet" href="lib/MarkerCluster.css" />
-    <link rel="stylesheet" href="karte.css?v=13" />
+    <link rel="stylesheet" href="karte.css?v=18" />
   </head>
   <body>
     <header class="kopfzeile">
-      <h1>🗺️ Karte</h1>
+      <h1><span class="logo">🗺️ </span>Essen & Laden</h1>
       <div class="kopf-rechts">
-        <button class="kopf-btn" id="kombi" aria-pressed="false" title="Kombi: nur Restaurants mit Ladesäule in max. 300 m – und nur diese Ladesäulen" aria-label="Kombi-Filter">⚡🍴<span class="txt"> Kombi</span><span class="zahl" id="z-kombi"></span></button>
+        <button class="kopf-btn" id="kombi" aria-pressed="false" title="Kombi: nur Restaurants mit Ladesäule in max. 300 m – und nur diese Ladesäulen" aria-label="Kombi-Filter">⚡+🍴<span class="txt"> Kombi</span><span class="zahl" id="z-kombi"></span></button>
         <button class="kopf-btn" id="ort" title="Meinen Standort zeigen" aria-label="Meinen Standort zeigen">📍<span class="txt"> Standort</span></button>
       </div>
     </header>
@@ -37,10 +37,10 @@
     </div>
 
     <div id="karte"></div>
-    <div class="stand" id="stand"></div>
+    <div class="stand"><div id="radius-info" hidden></div><div id="stand"></div></div>
 
     <script src="lib/leaflet.js"></script>
     <script src="lib/leaflet.markercluster.js"></script>
-    <script src="karte.js?v=13"></script>
+    <script src="karte.js?v=14"></script>
   </body>
 </html>
