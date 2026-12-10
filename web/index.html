@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d12" />
+    <title>Karte · Laden & Essen</title>
+    <link rel="stylesheet" href="heim.css" />
+    <script src="heim.js"></script>
+    <link rel="stylesheet" href="lib/leaflet.css" />
+    <link rel="stylesheet" href="lib/MarkerCluster.css" />
+    <link rel="stylesheet" href="karte.css?v=13" />
+  </head>
+  <body>
+    <header class="kopfzeile">
+      <h1>🗺️ Karte</h1>
+      <div class="kopf-rechts">
+        <button class="kopf-btn" id="kombi" aria-pressed="false" title="Kombi: nur Restaurants mit Ladesäule in max. 300 m – und nur diese Ladesäulen" aria-label="Kombi-Filter">⚡🍴<span class="txt"> Kombi</span><span class="zahl" id="z-kombi"></span></button>
+        <button class="kopf-btn" id="ort" title="Meinen Standort zeigen" aria-label="Meinen Standort zeigen">📍<span class="txt"> Standort</span></button>
+      </div>
+    </header>
+
+    <div class="filter" role="group" aria-label="Ebenen">
+      <div class="reihe" role="group" aria-label="Ladesäulen">
+        <span class="gruppe-label" title="Ladesäulen">⚡<span class="txt"> Laden</span></span>
+        <button class="chip an" data-art="enbw" aria-pressed="true"><span class="punkt enbw"></span>EnBW <span class="zahl" id="z-enbw">…</span></button>
+        <button class="chip an" data-art="lidl" aria-pressed="true" title="Lidl-Ladesäulen mit mehr als 23 kW; mit ? = Leistung in OSM nicht angegeben"><span class="punkt lidl"></span>Lidl<span class="lang"> &gt;23 kW</span> <span class="zahl" id="z-lidl">…</span></button>
+        <button class="chip an" data-art="aral" aria-pressed="true" title="Aral pulse"><span class="punkt aral"></span>Aral <span class="zahl" id="z-aral">…</span></button>
+        <button class="chip an" data-art="tesla" aria-pressed="true" title="Tesla Supercharger und Destination Charger"><span class="punkt tesla"></span>Tesla <span class="zahl" id="z-tesla">…</span></button>
+      </div>
+      <div class="reihe" role="group" aria-label="Restaurants">
+        <span class="gruppe-label" title="Restaurants">🍴<span class="txt"> Essen</span></span>
+        <button class="chip an" data-art="mcdonalds" aria-pressed="true"><span class="punkt mcd"></span>McDonald's <span class="zahl" id="z-mcdonalds">…</span></button>
+        <button class="chip an" data-art="kfc" aria-pressed="true"><span class="punkt kfc"></span>KFC <span class="zahl" id="z-kfc">…</span></button>
+        <button class="chip an" data-art="burgerking" aria-pressed="true"><span class="punkt bk"></span>Burger King <span class="zahl" id="z-burgerking">…</span></button>
+      </div>
+    </div>
+
+    <div id="karte"></div>
+    <div class="stand" id="stand"></div>
+
+    <script src="lib/leaflet.js"></script>
+    <script src="lib/leaflet.markercluster.js"></script>
+    <script src="karte.js?v=13"></script>
+  </body>
+</html>

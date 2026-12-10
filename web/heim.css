@@ -1,0 +1,131 @@
+/* ══════════════════════════════════════════════════════════════════
+   Gemeinsame Tab-Leiste für alle Apps (angelehnt an Apple HIG)
+   Aufbau:
+   <div class="hs-leiste">
+     <nav class="hs-tabs" aria-label="Bereiche">
+       <button class="hs-tab on"><span class="hs-i" aria-hidden="true">🏋️</span><span class="hs-t">Training</span></button> …
+     </nav>
+     <button class="hs-aktion" aria-label="…"><span class="hs-i">＋</span><span class="hs-t">Neu</span></button>   ← optional
+   </div>
+   Handy  (html.handy):   schwebende Glas-Kapsel unten, Symbol über Beschriftung, 11px, max. 5 Tabs.
+   Desktop(html.desktop): Glas-Kapsel oben unter dem Kopf, Symbol neben Beschriftung, 14px.
+   Aktiv = App-Farbe (--hs-tint), inaktive Symbole grau. Aktion (z. B. Hochladen) getrennt neben der Leiste.
+   ══════════════════════════════════════════════════════════════════ */
+.hs-leiste {
+  --hs-tint: var(--accent, #0a84ff);
+  --hs-glas: rgba(30, 35, 48, .72);
+  --hs-rand: rgba(255, 255, 255, .10);
+  --hs-inaktiv: #9aa1b2;
+  --hs-aktiv-bg: rgba(255, 255, 255, .09);
+  --hs-schatten: 0 8px 28px rgba(0, 0, 0, .38);
+}
+.hs-leiste.hs-hell {
+  --hs-glas: rgba(255, 255, 255, .78);
+  --hs-rand: rgba(0, 0, 0, .08);
+  --hs-inaktiv: #6b7280;
+  --hs-aktiv-bg: rgba(0, 0, 0, .055);
+  --hs-schatten: 0 8px 28px rgba(15, 23, 42, .16);
+}
+.hs-tabs {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  margin: 0; padding: 4px; gap: 0;
+  background: var(--hs-glas);
+  -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--hs-rand); box-shadow: var(--hs-schatten);
+}
+.hs-tab, .hs-aktion {
+  -webkit-appearance: none; appearance: none; margin: 0; font: inherit; text-decoration: none;
+  display: flex; align-items: center; justify-content: center; min-width: 0;
+  position: relative; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none;
+  transition: color .15s, background-color .15s, transform .08s;
+}
+.hs-tab { background: transparent; border: 0; color: var(--hs-inaktiv); }
+.hs-tab .hs-i { filter: grayscale(1); opacity: .6; transition: filter .15s, opacity .15s; }
+.hs-tab:hover { color: var(--hs-tint); }
+.hs-tab.on, .hs-tab.aktiv, .hs-tab.active, .hs-tab[aria-current="page"] { color: var(--hs-tint); background: var(--hs-aktiv-bg); }
+.hs-tab.on .hs-i, .hs-tab.aktiv .hs-i, .hs-tab.active .hs-i, .hs-tab[aria-current="page"] .hs-i { filter: none; opacity: 1; }
+.hs-tab:active, .hs-aktion:active { transform: scale(.94); }
+.hs-tab:focus-visible, .hs-aktion:focus-visible { outline: 2px solid var(--hs-tint); outline-offset: 2px; }
+.hs-i { display: block; line-height: 1; text-align: center; }
+.hs-t { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.hs-aktion {
+  flex: none; border: 0; color: #fff; background: var(--hs-tint);
+  box-shadow: var(--hs-schatten), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.hs-aktion:hover { filter: brightness(1.08); }
+.hs-badge {
+  position: absolute; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 9px; background: #ff3b30; color: #fff; font-size: 11px; font-weight: 700;
+  line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.hs-badge.hidden, .hs-badge[hidden] { display: none; }
+
+/* ── Handy: unten schwebend, Symbol über Text ───────────────────────── */
+.hs-leiste {
+  position: fixed; z-index: var(--hs-z, 25); left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: center; align-items: center; gap: 8px;
+  padding: 0 8px calc(8px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.hs-leiste > * { pointer-events: auto; }
+.hs-leiste .hs-tabs { flex: 1 1 auto; max-width: 480px; height: 62px; border-radius: 31px; box-sizing: border-box; }
+.hs-leiste .hs-tab { flex-direction: column; gap: 3px; padding: 0 1px; border-radius: 27px; }
+.hs-leiste .hs-tab .hs-i { font-size: 23px; height: 25px; line-height: 25px; }
+.hs-leiste .hs-t { font-size: 11px; line-height: 13px; letter-spacing: -.02em; }
+.hs-leiste .hs-aktion { width: 62px; height: 62px; border-radius: 50%; flex-direction: column; }
+.hs-leiste .hs-aktion .hs-i { font-size: 26px; }
+.hs-leiste .hs-aktion .hs-t { display: none; }
+.hs-leiste .hs-badge { top: 3px; left: calc(50% + 5px); }
+/* sehr schmale Handys (iPhone SE 1. Gen.): Aktion etwas kleiner, mehr Platz für Beschriftungen */
+@media (max-width: 380px) { .hs-leiste .hs-aktion { width: 54px; height: 54px; } .hs-leiste .hs-aktion .hs-i { font-size: 23px; } .hs-leiste .hs-tab { padding: 0; } .hs-leiste .hs-t { letter-spacing: -.04em; } }
+/* Platz für die Leiste, damit nichts dahinter verschwindet */
+html.handy body.mit-leiste, body.mit-leiste.nur-handy-leiste { padding-bottom: calc(86px + env(safe-area-inset-bottom)) !important; }
+/* Handy quer (wenig Höhe): flache Leiste, Symbol neben Text – wie iOS im Querformat */
+@media (max-height: 500px) and (pointer: coarse) {
+  .hs-leiste .hs-tabs { height: 48px; border-radius: 24px; max-width: 620px; }
+  .hs-leiste .hs-tab { flex-direction: row; gap: 6px; border-radius: 20px; }
+  .hs-leiste .hs-tab .hs-i { font-size: 19px; height: 22px; line-height: 22px; }
+  .hs-leiste .hs-t { font-size: 12px; }
+  .hs-leiste .hs-aktion { width: 48px; height: 48px; }
+  .hs-leiste .hs-aktion .hs-i { font-size: 21px; }
+  .hs-leiste .hs-badge { position: static; margin-left: 2px; }
+  html.handy body.mit-leiste, body.mit-leiste.nur-handy-leiste { padding-bottom: calc(66px + env(safe-area-inset-bottom)) !important; }
+}
+
+/* ── Desktop/iPad: oben unter dem Kopf, Symbol neben Text ───────────── */
+html.desktop .hs-leiste:not(.nur-handy) {
+  position: sticky; top: var(--hs-oben, 10px); left: auto; right: auto; bottom: auto;
+  width: max-content; max-width: 100%; margin: 0 auto 18px; padding: 0;
+}
+html.desktop .hs-leiste:not(.nur-handy) .hs-tabs { flex: none; max-width: none; height: 50px; border-radius: 25px; grid-auto-columns: auto; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-tab { flex-direction: row; gap: 8px; padding: 0 18px; border-radius: 21px; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-tab .hs-i { font-size: 19px; height: 22px; line-height: 22px; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-t { font-size: 14px; line-height: 18px; letter-spacing: 0; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-aktion { width: auto; height: 50px; border-radius: 25px; flex-direction: row; gap: 8px; padding: 0 20px; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-aktion .hs-i { font-size: 19px; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-aktion .hs-t { display: block; font-size: 14px; }
+html.desktop .hs-leiste:not(.nur-handy) .hs-badge { position: static; margin-left: 2px; }
+
+/* ── „Mehr“-Blatt (wenn eine App mehr als 5 Bereiche hat) ───────────── */
+.hs-blatt { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .35); }
+.hs-blatt[hidden] { display: none; }
+.hs-blatt-inhalt {
+  width: min(560px, 100%); box-sizing: border-box; max-height: 80vh; overflow: auto;
+  padding: 8px 12px calc(16px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0;
+  background: var(--hs-blatt-bg, #fff); color: var(--hs-blatt-text, #111827); box-shadow: 0 -10px 40px rgba(0, 0, 0, .25);
+}
+.hs-blatt-griff { width: 38px; height: 5px; border-radius: 3px; background: rgba(127, 127, 127, .4); margin: 4px auto 10px; }
+.hs-blatt-titel { font-size: 17px; font-weight: 600; text-align: center; margin: 0 0 10px; }
+.hs-blatt-liste { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hs-blatt-liste button {
+  -webkit-appearance: none; appearance: none; font: inherit; cursor: pointer; border: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 84px; padding: 10px 4px; border-radius: 16px; background: rgba(127, 127, 127, .1); color: inherit;
+}
+.hs-blatt-liste button .hs-i { font-size: 28px; }
+.hs-blatt-liste button .hs-t { font-size: 13px; font-weight: 500; white-space: normal; text-align: center; }
+.hs-blatt-liste button.active { background: rgba(37, 99, 235, .12); color: var(--hs-tint, #2563eb); }
+html.desktop .hs-blatt { align-items: center; }
+html.desktop .hs-blatt-inhalt { border-radius: 22px; padding-bottom: 16px; }
+@media (prefers-reduced-motion: reduce) { .hs-tab, .hs-aktion { transition: none; } }

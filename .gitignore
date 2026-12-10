@@ -1,0 +1,3 @@
+web/daten/*.json
+abruf.log
+__pycache__/
