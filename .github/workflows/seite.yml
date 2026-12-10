@@ -22,8 +22,22 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      # Letzten veröffentlichten Stand holen – so bleibt die Seite gefüllt, auch wenn Overpass überlastet ist
+      - name: Letzten Datenstand von der Seite holen
+        run: |
+          for n in meta enbw lidl aral tesla mcdonalds kfc burgerking; do
+            curl -fsS -o "web/daten/$n.json" "https://dagoon84.github.io/karte-laden-essen/daten/$n.json" || rm -f "web/daten/$n.json"
+          done
+      # Bei Code-Änderungen (push) nur neu abrufen, wenn Daten fehlen; sonntags/manuell immer
       - name: OSM-Daten über Overpass holen
-        run: python3 abruf.py
+        run: |
+          if [ "${{ github.event_name }}" = push ] && [ "$(ls web/daten/*.json 2>/dev/null | wc -l)" -eq 8 ]; then
+            echo "Code-Änderung – vorhandene Daten werden weiterverwendet"
+          else
+            python3 abruf.py || echo "::warning::Overpass-Abruf unvollständig – für fehlende Ebenen bleibt der alte Stand"
+          fi
+      - name: Prüfen, ob alle Daten da sind
+        run: test "$(ls web/daten/*.json | wc -l)" -eq 8
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
