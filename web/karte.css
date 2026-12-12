@@ -1,7 +1,7 @@
 /* Karte – dunkle Optik wie Server-Status */
 :root {
   --bg: #0b0d12; --panel: #151924; --text: #e7e9ee; --muted: #8b93a7; --border: #262d3d;
-  --lidl: #0050aa; --lidl-gelb: #fff000; --kfc: #e4002b; --aral: #0063af; --tesla: #e82127; --ionity: #6e3cbe; --eon: #ea1c0a; --bk: #f5ebdc; --bk-rot: #d62300; --bk-braun: #502314;
+  --kfc: #e4002b; --aral: #0063af; --tesla: #e82127; --ionity: #6e3cbe; --eon: #ea1c0a; --bk: #f5ebdc; --bk-rot: #d62300; --bk-braun: #502314;
   --enbw: #000099; --enbw-hell: #3d6bff; --mcd: #ffbc0d; --mcd-rot: #da291c;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -52,7 +52,6 @@ body {
 .punkt.enbw { background: var(--enbw-hell); box-shadow: 0 0 0 2px #fff inset; }
 .punkt.mcd { background: var(--mcd); box-shadow: 0 0 0 2px var(--mcd-rot) inset; }
 .gruppe-label { min-width: 64px; font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.punkt.lidl { background: var(--lidl-gelb); box-shadow: 0 0 0 2px var(--lidl) inset; }
 .punkt.bk { background: var(--bk); box-shadow: 0 0 0 2px var(--bk-rot) inset; }
 .punkt.aral { background: var(--aral); box-shadow: 0 0 0 2px #fff inset; }
 .punkt.ionity { background: var(--ionity); box-shadow: 0 0 0 2px #fff inset; }
@@ -75,8 +74,6 @@ body {
 .m-enbw { background: var(--enbw-hell); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
 .m-enbw.schnell { background: #00c389; }
 .m-mcd { background: var(--mcd-rot); border: 2px solid var(--mcd); box-shadow: 0 1px 4px rgba(0,0,0,.5); color: var(--mcd); font-weight: 900; font-size: 14px; font-family: Georgia, serif; }
-.m-lidl { background: var(--lidl-gelb); border: 2px solid var(--lidl); box-shadow: 0 1px 4px rgba(0,0,0,.5); color: var(--lidl); }
-.m-lidl.schnell { background: #00c389; color: #fff; }
 .m.unbekannt { border-style: dashed; opacity: .8; font: 800 13px system-ui, sans-serif; }
 .m-bk { background: var(--bk); border: 2px solid var(--bk-rot); box-shadow: 0 1px 4px rgba(0,0,0,.5); color: var(--bk-braun); font: 900 10px system-ui, sans-serif; letter-spacing: -.5px; }
 .m-aral { background: var(--aral); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
@@ -91,7 +88,6 @@ body {
 .cl { border-radius: 50%; display: grid; place-items: center; font: 700 13px system-ui, sans-serif; color: #fff;
   box-shadow: 0 0 0 5px rgba(255,255,255,.18), 0 2px 6px rgba(0,0,0,.5); }
 .cl-enbw { background: var(--enbw-hell); }
-.cl-lidl { background: var(--lidl-gelb); color: var(--lidl); }
 .cl-bk { background: var(--bk); color: var(--bk-rot); }
 .cl-aral { background: var(--aral); }
 .cl-ionity { background: var(--ionity); }

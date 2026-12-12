@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Holt Ladesäulen (EnBW, Lidl, Aral, Tesla, Ionity, E.ON) und Restaurants (McDonald's, KFC, Burger King) in Deutschland
+"""Holt Ladesäulen (EnBW, Aral, Tesla, Ionity, E.ON) und Restaurants (McDonald's, KFC, Burger King) in Deutschland
 aus OpenStreetMap (Overpass) und schreibt kompakte JSON-Dateien nach web/daten/.
 
 Aufruf: python3 abruf.py   (nur Standardbibliothek; wöchentlich per systemd-Timer)
@@ -26,7 +26,6 @@ def essen(name, wikidata):
 # art: (Abfrage, Typ, Mindestleistung kW für Ladesäulen, Mindestanzahl Treffer)
 ABFRAGEN = {
     "enbw": (lader("EnBW", "Q675470"), "lader", 0, 100),
-    "lidl": (lader("Lidl", "Q151954"), "lader", 23.0001, 20),  # Säulen > 23 kW + ohne Leistungsangabe
     "aral": (lader("Aral", "Q565734"), "lader", 0, 50),   # Aral pulse
     "tesla": (lader("Tesla", "Q478214"), "lader", 0, 50),  # Supercharger + Destination Charger
     "ionity": (lader("Ionity", "Q42717773"), "lader", 0, 50),
@@ -35,7 +34,7 @@ ABFRAGEN = {
     "kfc": (essen("KFC", "Q524757"), "essen", 0, 20),
     "burgerking": (essen("Burger King", "Q177054"), "essen", 0, 100),
 }
-NAMEN = {"enbw": "EnBW", "lidl": "Lidl", "aral": "Aral pulse", "tesla": "Tesla", "ionity": "Ionity", "eon": "E.ON", "mcdonalds": "McDonald's", "kfc": "KFC", "burgerking": "Burger King"}
+NAMEN = {"enbw": "EnBW", "aral": "Aral pulse", "tesla": "Tesla", "ionity": "Ionity", "eon": "E.ON", "mcdonalds": "McDonald's", "kfc": "KFC", "burgerking": "Burger King"}
 
 
 def overpass(q):
@@ -142,7 +141,7 @@ def main():
     meta = {"stand": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     alt = ZIEL / "meta.json"
     meta.update({k: v for k, v in (json.loads(alt.read_text()) if alt.exists() else {}).items() if k in ABFRAGEN})
-    nur = set(sys.argv[1:]) or set(ABFRAGEN)  # z. B. "python3 abruf.py kfc lidl"
+    nur = set(sys.argv[1:]) or set(ABFRAGEN)  # z. B. "python3 abruf.py kfc eon"
     for art, (q, typ, min_kw, mindest) in ABFRAGEN.items():
         if art not in nur:
             continue
