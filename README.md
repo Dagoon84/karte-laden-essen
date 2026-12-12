@@ -5,7 +5,7 @@ Interaktive Deutschlandkarte mit Ladesäulen und Schnellrestaurants – und eine
 **Live:** https://dagoon84.github.io/karte-laden-essen/
 
 ## Inhalt
-- ⚡ **Laden:** EnBW, Lidl (> 23 kW bzw. ohne kW-Angabe, mit „?“ markiert), Aral, Tesla – große Kreise = ≥ 150 kW
+- ⚡ **Laden:** EnBW, Lidl (> 23 kW bzw. ohne kW-Angabe, mit „?“ markiert), Aral, Tesla, Ionity, E.ON – große Kreise = ≥ 150 kW
 - 🍴 **Essen:** McDonald's, KFC, Burger King
 - Jede Ebene einzeln schaltbar, Kombi-Knopf ⚡🍴, Entfernungs-Regler am rechten Rand
 - 📍 Eigener Standort über das Browser-GPS (die Position verlässt das Gerät nicht)

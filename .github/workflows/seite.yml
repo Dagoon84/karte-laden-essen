@@ -25,19 +25,23 @@ jobs:
       # Letzten veröffentlichten Stand holen – so bleibt die Seite gefüllt, auch wenn Overpass überlastet ist
       - name: Letzten Datenstand von der Seite holen
         run: |
-          for n in meta enbw lidl aral tesla mcdonalds kfc burgerking; do
+          for n in meta enbw lidl aral tesla ionity eon mcdonalds kfc burgerking; do
             curl -fsS -o "web/daten/$n.json" "https://dagoon84.github.io/karte-laden-essen/daten/$n.json" || rm -f "web/daten/$n.json"
           done
-      # Bei Code-Änderungen (push) nur neu abrufen, wenn Daten fehlen; sonntags/manuell immer
+      # Bei Code-Änderungen (push) nur fehlende Ebenen abrufen; sonntags/manuell alle
       - name: OSM-Daten über Overpass holen
         run: |
-          if [ "${{ github.event_name }}" = push ] && [ "$(ls web/daten/*.json 2>/dev/null | wc -l)" -eq 8 ]; then
-            echo "Code-Änderung – vorhandene Daten werden weiterverwendet"
+          if [ "${{ github.event_name }}" = push ]; then
+            fehlt=""
+            for n in enbw lidl aral tesla ionity eon mcdonalds kfc burgerking; do [ -f "web/daten/$n.json" ] || fehlt="$fehlt $n"; done
+            if [ -z "$fehlt" ]; then echo "Code-Änderung – vorhandene Daten werden weiterverwendet"; exit 0; fi
+            echo "Fehlende Ebenen:$fehlt"
+            python3 abruf.py $fehlt || echo "::warning::Overpass-Abruf unvollständig"
           else
             python3 abruf.py || echo "::warning::Overpass-Abruf unvollständig – für fehlende Ebenen bleibt der alte Stand"
           fi
       - name: Prüfen, ob alle Daten da sind
-        run: test "$(ls web/daten/*.json | wc -l)" -eq 8
+        run: test "$(ls web/daten/*.json | wc -l)" -eq 10
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

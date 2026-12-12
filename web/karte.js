@@ -1,4 +1,4 @@
-// Karte: Ladesäulen (EnBW, Lidl > 23 kW bzw. ohne Angabe, Aral pulse, Tesla) + Restaurants (McDonald's, KFC, Burger King) in Deutschland
+// Karte: Ladesäulen (EnBW, Lidl > 23 kW bzw. ohne Angabe, Aral pulse, Tesla, Ionity, E.ON) + Restaurants (McDonald's, KFC, Burger King) in Deutschland
 // Daten: OpenStreetMap, via abruf.py → daten/<art>.json
 // Kombi-Entfernung: Restaurant und Ladesäule max. so weit auseinander (per Regler wählbar, gemerkt)
 const STUFEN = [50, 100, 200, 300, 500, 1000];
@@ -10,6 +10,8 @@ const EBENEN = {
   lidl:      { typ: "lader", name: "Lidl",       symbol: "⚡", klasse: "lidl", ohneKwMarkieren: true }, // > 23 kW + ohne Angabe
   aral:      { typ: "lader", name: "Aral pulse", symbol: "⚡", klasse: "aral" },
   tesla:     { typ: "lader", name: "Tesla",      symbol: "T",  klasse: "tesla" },
+  ionity:    { typ: "lader", name: "Ionity",     symbol: "I",  klasse: "ionity" },
+  eon:       { typ: "lader", name: "E.ON",       symbol: "E",  klasse: "eon" },
   mcdonalds: { typ: "essen", name: "McDonald's", symbol: "M",  klasse: "mcd",  emoji: "🍔" },
   kfc:       { typ: "essen", name: "KFC",        symbol: "🍗", klasse: "kfc",  emoji: "🍗" },
   burgerking: { typ: "essen", name: "Burger King", symbol: "BK", klasse: "bk", emoji: "🍔" },

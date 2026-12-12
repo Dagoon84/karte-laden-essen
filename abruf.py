@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Holt Ladesäulen (EnBW, Lidl, Aral, Tesla) und Restaurants (McDonald's, KFC, Burger King) in Deutschland
+"""Holt Ladesäulen (EnBW, Lidl, Aral, Tesla, Ionity, E.ON) und Restaurants (McDonald's, KFC, Burger King) in Deutschland
 aus OpenStreetMap (Overpass) und schreibt kompakte JSON-Dateien nach web/daten/.
 
 Aufruf: python3 abruf.py   (nur Standardbibliothek; wöchentlich per systemd-Timer)
@@ -29,11 +29,13 @@ ABFRAGEN = {
     "lidl": (lader("Lidl", "Q151954"), "lader", 23.0001, 20),  # Säulen > 23 kW + ohne Leistungsangabe
     "aral": (lader("Aral", "Q565734"), "lader", 0, 50),   # Aral pulse
     "tesla": (lader("Tesla", "Q478214"), "lader", 0, 50),  # Supercharger + Destination Charger
+    "ionity": (lader("Ionity", "Q42717773"), "lader", 0, 50),
+    "eon": (lader("^E\\\\.?[ -]?ON( |$)", "Q270223"), "lader", 0, 50),  # E.ON Drive, „E.On“ usw.
     "mcdonalds": (essen("McDonald", "Q38076"), "essen", 0, 100),
     "kfc": (essen("KFC", "Q524757"), "essen", 0, 20),
     "burgerking": (essen("Burger King", "Q177054"), "essen", 0, 100),
 }
-NAMEN = {"enbw": "EnBW", "lidl": "Lidl", "aral": "Aral pulse", "tesla": "Tesla", "mcdonalds": "McDonald's", "kfc": "KFC", "burgerking": "Burger King"}
+NAMEN = {"enbw": "EnBW", "lidl": "Lidl", "aral": "Aral pulse", "tesla": "Tesla", "ionity": "Ionity", "eon": "E.ON", "mcdonalds": "McDonald's", "kfc": "KFC", "burgerking": "Burger King"}
 
 
 def overpass(q):

@@ -1,7 +1,7 @@
 /* Karte – dunkle Optik wie Server-Status */
 :root {
   --bg: #0b0d12; --panel: #151924; --text: #e7e9ee; --muted: #8b93a7; --border: #262d3d;
-  --lidl: #0050aa; --lidl-gelb: #fff000; --kfc: #e4002b; --aral: #0063af; --tesla: #e82127; --bk: #f5ebdc; --bk-rot: #d62300; --bk-braun: #502314;
+  --lidl: #0050aa; --lidl-gelb: #fff000; --kfc: #e4002b; --aral: #0063af; --tesla: #e82127; --ionity: #6e3cbe; --eon: #ea1c0a; --bk: #f5ebdc; --bk-rot: #d62300; --bk-braun: #502314;
   --enbw: #000099; --enbw-hell: #3d6bff; --mcd: #ffbc0d; --mcd-rot: #da291c;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -55,6 +55,8 @@ body {
 .punkt.lidl { background: var(--lidl-gelb); box-shadow: 0 0 0 2px var(--lidl) inset; }
 .punkt.bk { background: var(--bk); box-shadow: 0 0 0 2px var(--bk-rot) inset; }
 .punkt.aral { background: var(--aral); box-shadow: 0 0 0 2px #fff inset; }
+.punkt.ionity { background: var(--ionity); box-shadow: 0 0 0 2px #fff inset; }
+.punkt.eon { background: var(--eon); box-shadow: 0 0 0 2px #fff inset; }
 .punkt.tesla { background: var(--tesla); box-shadow: 0 0 0 2px #fff inset; }
 .punkt.kfc { background: var(--kfc); box-shadow: 0 0 0 2px #fff inset; }
 #kombi .zahl { color: var(--muted); font-weight: 500; font-size: 13px; margin-left: 6px; font-variant-numeric: tabular-nums; }
@@ -79,6 +81,10 @@ body {
 .m-bk { background: var(--bk); border: 2px solid var(--bk-rot); box-shadow: 0 1px 4px rgba(0,0,0,.5); color: var(--bk-braun); font: 900 10px system-ui, sans-serif; letter-spacing: -.5px; }
 .m-aral { background: var(--aral); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
 .m-aral.schnell { background: #00c389; }
+.m-ionity { background: var(--ionity); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); font: 900 13px system-ui, sans-serif; }
+.m-ionity.schnell { background: #9b6cff; }
+.m-eon { background: var(--eon); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); font: 900 13px system-ui, sans-serif; }
+.m-eon.schnell { background: #fff; color: var(--eon); border-color: var(--eon); }
 .m-tesla { background: #17181c; border: 2px solid var(--tesla); box-shadow: 0 1px 4px rgba(0,0,0,.5); color: var(--tesla); font: 900 13px system-ui, sans-serif; }
 .m-tesla.schnell { background: var(--tesla); color: #fff; border-color: #fff; }
 .m-kfc { background: var(--kfc); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); font-size: 12px; }
@@ -88,6 +94,8 @@ body {
 .cl-lidl { background: var(--lidl-gelb); color: var(--lidl); }
 .cl-bk { background: var(--bk); color: var(--bk-rot); }
 .cl-aral { background: var(--aral); }
+.cl-ionity { background: var(--ionity); }
+.cl-eon { background: var(--eon); }
 .cl-tesla { background: #17181c; color: var(--tesla); box-shadow: 0 0 0 3px var(--tesla), 0 2px 6px rgba(0,0,0,.5); }
 .cl-kfc { background: var(--kfc); }
 .cl-mcd { background: var(--mcd-rot); color: var(--mcd); }
