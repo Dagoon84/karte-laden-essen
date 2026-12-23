@@ -2,46 +2,163 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b0d12" />
-    <title>Essen & Laden</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Essen & Laden: Restaurants mit Ladesäule nebenan</title>
+    <meta name="description" content="Karte für Elektroautos: McDonald's, Burger King und KFC mit Schnellladesäule in Laufnähe. Mit Routenplanung, Öffnungszeiten und Ladeleistung." />
+    <meta name="theme-color" content="#0a56a5" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta property="og:title" content="Essen & Laden" />
+    <meta property="og:description" content="Wo du essen kannst, während das Auto lädt." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://dagoon84.github.io/karte-laden-essen/" />
+    <meta property="og:image" content="https://dagoon84.github.io/karte-laden-essen/symbol/vorschau.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="symbol/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="symbol/icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Essen & Laden" />
+    <link rel="preload" href="schrift/barlow-semi-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="schrift/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="daten/karte.json" as="fetch" crossorigin />
+    <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
     <link rel="stylesheet" href="heim.css" />
     <script src="heim.js"></script>
-    <link rel="stylesheet" href="lib/leaflet.css" />
-    <link rel="stylesheet" href="lib/MarkerCluster.css" />
-    <link rel="stylesheet" href="karte.css?v=20" />
+    <script>
+      // Farbschema vor dem ersten Zeichnen setzen
+      (function () {
+        var w = null; try { w = localStorage.getItem("el-thema"); } catch (e) {}
+        var d = w ? w === "dunkel" : matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.dataset.thema = d ? "dunkel" : "hell";
+      })();
+    </script>
+    <link rel="stylesheet" href="lib/maplibre-gl.css" />
+    <link rel="stylesheet" href="karte.css" />
+    <script src="lib/maplibre-gl.js" defer></script>
+    <link rel="modulepreload" href="js/daten.js" />
+    <link rel="modulepreload" href="js/zeiten.js" />
+    <link rel="modulepreload" href="js/dienste.js" />
+    <link rel="modulepreload" href="js/karte.js" />
+    <script type="module" src="js/app.js"></script>
   </head>
-  <body>
+  <body data-tab="karte">
+    <!-- Symbole -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-lupe" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></symbol>
+      <symbol id="i-zu" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+      <symbol id="i-ort" viewBox="0 0 24 24"><path d="M20.5 3.5 3.5 10.6l7.2 2.7 2.7 7.2z" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.4v.1" /></symbol>
+      <symbol id="i-tausch" viewBox="0 0 24 24"><path d="M8 4v15m0 0-3.5-3.5M8 19l3.5-3.5M16 20V5m0 0-3.5 3.5M16 5l3.5 3.5" /></symbol>
+      <symbol id="i-stern" viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" /></symbol>
+      <symbol id="i-teilen" viewBox="0 0 24 24"><path d="M12 15V3.5m0 0L8 7.5m4-4 4 4M6 11.5H5v9h14v-9h-1" /></symbol>
+      <symbol id="i-blitz" viewBox="0 0 24 24"><path d="M13.5 2.5 5 13.5h6L10 21.5l8.5-11h-6z" fill="currentColor" stroke-linejoin="round" /></symbol>
+      <symbol id="i-weiter" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></symbol>
+    </svg>
+
     <header class="kopfzeile">
-      <h1><span class="logo">🗺️ </span>Essen & Laden</h1>
-      <div class="kopf-rechts">
-        <button class="kopf-btn" id="kombi" aria-pressed="false" title="Kombi: nur Restaurants mit Ladesäule in max. 300 m – und nur diese Ladesäulen" aria-label="Kombi-Filter">⚡+🍴<span class="txt"> Kombi</span><span class="zahl" id="z-kombi"></span></button>
-        <button class="kopf-btn" id="ort" title="Meinen Standort zeigen" aria-label="Meinen Standort zeigen">📍<span class="txt"> Standort</span></button>
-      </div>
+      <button class="kopf-btn" id="info-btn" aria-label="Über die Karte, Darstellung und Quellen"><svg class="i"><use href="#i-info" /></svg></button>
+      <h1>Essen <span class="und">&</span> Laden</h1>
+      <button class="kopf-btn" id="ort" aria-label="Meinen Standort zeigen"><svg class="i"><use href="#i-ort" /></svg><span class="txt">Standort</span></button>
     </header>
 
-    <div class="filter" role="group" aria-label="Ebenen">
-      <div class="reihe" role="group" aria-label="Ladesäulen">
-        <span class="gruppe-label" title="Ladesäulen">⚡<span class="txt"> Laden</span></span>
-        <button class="chip an" data-art="enbw" aria-pressed="true"><span class="punkt enbw"></span>EnBW <span class="zahl" id="z-enbw">…</span></button>
-        <button class="chip an" data-art="aral" aria-pressed="true" title="Aral pulse"><span class="punkt aral"></span>Aral <span class="zahl" id="z-aral">…</span></button>
-        <button class="chip an" data-art="tesla" aria-pressed="true" title="Tesla Supercharger und Destination Charger"><span class="punkt tesla"></span>Tesla <span class="zahl" id="z-tesla">…</span></button>
-        <button class="chip an" data-art="ionity" aria-pressed="true" title="Ionity HPC-Ladeparks"><span class="punkt ionity"></span>Ionity <span class="zahl" id="z-ionity">…</span></button>
-        <button class="chip an" data-art="eon" aria-pressed="true" title="E.ON Drive Ladesäulen"><span class="punkt eon"></span>E.ON <span class="zahl" id="z-eon">…</span></button>
-      </div>
-      <div class="reihe" role="group" aria-label="Restaurants">
-        <span class="gruppe-label" title="Restaurants">🍴<span class="txt"> Essen</span></span>
-        <button class="chip an" data-art="mcdonalds" aria-pressed="true"><span class="punkt mcd"></span>McDonald's <span class="zahl" id="z-mcdonalds">…</span></button>
-        <button class="chip an" data-art="kfc" aria-pressed="true"><span class="punkt kfc"></span>KFC <span class="zahl" id="z-kfc">…</span></button>
-        <button class="chip an" data-art="burgerking" aria-pressed="true"><span class="punkt bk"></span>Burger King <span class="zahl" id="z-burgerking">…</span></button>
-      </div>
-    </div>
+    <main>
+      <div id="karte" role="region" aria-label="Karte der Stopps"></div>
+      <button class="lage" id="lage" type="button" hidden></button>
 
-    <div id="karte"></div>
-    <div class="stand"><div id="radius-info" hidden></div><div id="stand"></div></div>
+      <div class="panel" id="panel">
+        <div class="hs-leiste" id="leiste">
+          <nav class="hs-tabs" aria-label="Bereiche">
+            <button class="hs-tab" data-tab="karte"><span class="hs-i" aria-hidden="true">🗺️</span><span class="hs-t">Karte</span></button>
+            <button class="hs-tab" data-tab="liste"><span class="hs-i" aria-hidden="true">🍔</span><span class="hs-t">Stopps</span></button>
+            <button class="hs-tab" data-tab="route"><span class="hs-i" aria-hidden="true">🛣️</span><span class="hs-t">Route</span></button>
+            <button class="hs-tab" data-tab="gemerkt"><span class="hs-i" aria-hidden="true">⭐</span><span class="hs-t">Gemerkt</span></button>
+          </nav>
+          <button class="hs-aktion" id="filter-btn" aria-expanded="false" aria-controls="filter"><span class="hs-i" aria-hidden="true"><svg class="i"><path d="M3 7h10m6 0h2M3 17h2m6 0h10" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg></span><span class="hs-t">Filter</span><span class="hs-badge" id="filter-zahl" hidden></span></button>
+        </div>
 
-    <script src="lib/leaflet.js"></script>
-    <script src="lib/leaflet.markercluster.js"></script>
-    <script src="karte.js?v=16"></script>
+        <div class="suchzeile" id="suchzeile">
+          <div class="suchfeld" data-suche="haupt">
+            <svg class="i"><use href="#i-lupe" /></svg>
+            <input id="suche" type="search" placeholder="Ort oder Adresse" aria-label="Ort oder Adresse suchen" />
+          </div>
+          <div class="schnell" role="group" aria-label="Schnellfilter">
+            <button class="chip" data-schnell="offen" aria-pressed="false">Jetzt offen</button>
+            <button class="chip" data-schnell="kw" aria-pressed="false">ab 150 kW</button>
+            <button class="chip" data-schnell="drive" aria-pressed="false">Drive-in</button>
+          </div>
+        </div>
+
+        <section class="ansicht" id="a-liste" aria-labelledby="liste-kopf">
+          <div class="ansicht-kopf"><h2 id="liste-kopf" tabindex="-1">Stopps</h2><p id="liste-unter"></p></div>
+          <ul class="liste" id="liste"></ul>
+          <button class="knopf breit" id="mehr" hidden>Mehr zeigen</button>
+        </section>
+
+        <section class="ansicht" id="a-route" aria-labelledby="route-kopf">
+          <div class="ansicht-kopf"><h2 id="route-kopf" tabindex="-1">Route</h2><p>Stopps mit Essen und Ladesäule entlang deiner Strecke</p></div>
+          <form id="route-form" autocomplete="off">
+            <div class="von-nach">
+              <div class="suchfeld" data-suche="von"><span class="pkt-von" aria-hidden="true"></span><input id="von" type="search" placeholder="Start" aria-label="Start" /></div>
+              <div class="suchfeld" data-suche="nach"><span class="pkt-nach" aria-hidden="true"></span><input id="nach" type="search" placeholder="Ziel" aria-label="Ziel" /></div>
+              <button type="button" class="tausch" id="tausch" aria-label="Start und Ziel tauschen"><svg class="i"><use href="#i-tausch" /></svg></button>
+            </div>
+            <div class="zeile">
+              <label for="abfahrt">Abfahrt</label>
+              <input type="datetime-local" id="abfahrt" /><button type="button" class="knopf klein" id="abfahrt-jetzt" hidden>Jetzt</button>
+            </div>
+            <fieldset class="wahl"><legend>Höchstens so weit neben der Strecke</legend><div class="segmente" id="korridor"></div></fieldset>
+            <button class="knopf haupt breit" id="planen">Stopps suchen</button>
+          </form>
+          <p class="fehler" id="route-fehler" role="alert" hidden></p>
+          <div id="route-ergebnis" hidden></div>
+        </section>
+
+        <section class="ansicht" id="a-gemerkt" aria-labelledby="gemerkt-kopf">
+          <div class="ansicht-kopf"><h2 id="gemerkt-kopf" tabindex="-1">Gemerkt</h2><p id="gemerkt-unter"></p></div>
+          <ul class="liste" id="gemerkt"></ul>
+        </section>
+
+        <div class="schleier" id="schleier" hidden></div>
+        <section class="filter" id="filter" aria-labelledby="filter-kopf" hidden>
+          <div class="blatt-kopf"><button class="textknopf" id="filter-weg">Zurücksetzen</button><h2 id="filter-kopf" tabindex="-1">Filter</h2><button class="textknopf stark" id="filter-fertig">Fertig</button></div>
+          <div class="filter-inhalt">
+            <fieldset class="wahl"><legend>Anzeigen</legend><div class="segmente" id="f-modus"></div></fieldset>
+            <fieldset class="wahl" id="f-abstand"><legend>Ladesäule höchstens <output id="m-wert" for="m-regler"></output> vom Restaurant</legend>
+              <input type="range" id="m-regler" min="0" max="5" step="1" aria-label="Entfernung zwischen Restaurant und Ladesäule" />
+              <div class="skala" id="m-skala"></div>
+            </fieldset>
+            <fieldset class="wahl"><legend>Essen</legend><div class="kacheln" id="f-essen"></div></fieldset>
+            <fieldset class="wahl"><legend>Laden</legend><div class="kacheln" id="f-lader"></div></fieldset>
+            <fieldset class="wahl"><legend>Ladeleistung</legend><div class="segmente" id="f-kw"></div></fieldset>
+            <label class="schalter"><span>Jetzt geöffnet<small>Auf der Route zählt die Ankunftszeit</small></span><input type="checkbox" id="f-offen" role="switch" /></label>
+            <label class="schalter"><span>Mit Drive-in</span><input type="checkbox" id="f-drive" role="switch" /></label>
+          </div>
+        </section>
+      </div>
+
+      <section class="blatt" id="blatt" role="dialog" aria-labelledby="blatt-titel" hidden></section>
+    </main>
+
+    <dialog id="info" aria-labelledby="info-kopf">
+      <div class="blatt-kopf"><span></span><h2 id="info-kopf">Über die Karte</h2><button class="textknopf stark" id="info-zu">Fertig</button></div>
+      <div class="info-inhalt">
+        <fieldset class="wahl"><legend>Darstellung</legend><div class="segmente" id="thema"></div></fieldset>
+        <h3>So liest du die Schilder</h3>
+        <ul class="legende">
+          <li><span class="mini-schild"><span class="marke" data-art="mcdonalds">M</span><span class="kw">300</span></span> Restaurant mit Ladesäule, höchste Leistung in kW</li>
+          <li><span class="kw gross"><svg class="i"><use href="#i-blitz" /></svg>300 EnBW</span> Ladesäule mit Anbieter</li>
+          <li><span class="mini-zahl">24</span> So viele Stopps liegen hier, tippen zum Hineinzoomen</li>
+        </ul>
+        <h3>Im Auto</h3>
+        <p>CarPlay und Android Auto zeigen keine Webseiten. Öffne den Stopp auf dem Telefon und tippe auf deine Navigations-App: Die Führung erscheint dann auf dem Bildschirm im Auto.</p>
+        <h3>Woher die Daten kommen</h3>
+        <p id="stand"></p>
+        <p>Restaurants und Öffnungszeiten: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-Mitwirkende</a> (ODbL). Ladesäulen: <a href="https://www.bundesnetzagentur.de/ladesaeulenregister">Ladesäulenregister der Bundesnetzagentur</a> (CC BY 4.0, mit OpenStreetMap zusammengeführt). Ob eine Säule gerade frei ist, weiß die Karte nicht.</p>
+        <h3>Was dein Gerät verlässt</h3>
+        <p>Kein Konto, keine Cookies, keine Statistik. Filter, Merkliste und letzte Suchen bleiben in diesem Browser. Kartenbilder kommen von OpenFreeMap. Suchst du einen Ort, geht dein Suchtext mit der ungefähren Kartenmitte an Photon (komoot). Planst du eine Route oder fragst die Fahrzeit ab, gehen Start, Ziel und geöffnete Stopps an den OSRM-Dienst von FOSSGIS, bei Ausfall an project-osrm.org.</p>
+        <p class="leise">Privates Projekt ohne Verbindung zu den genannten Marken. <a href="https://github.com/Dagoon84/karte-laden-essen">Quelltext auf GitHub</a></p>
+      </div>
+    </dialog>
+    <div id="meldung" role="status" aria-live="polite"></div>
+    <noscript><p style="padding: 20px">Diese Karte braucht JavaScript.</p></noscript>
   </body>
 </html>

@@ -1,3 +1,4 @@
 web/daten/*.json
+web/daten/quelle/
 abruf.log
 __pycache__/

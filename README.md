@@ -1,32 +1,51 @@
-# 🗺️ Essen & Laden
+# Essen & Laden
 
-Interaktive Deutschlandkarte mit Ladesäulen und Schnellrestaurants – und einem **Kombi-Filter**: nur Restaurants, die eine Ladesäule in der Nähe haben (50 m – 1 km einstellbar).
+Karte für Elektroautos in Deutschland: McDonald's, Burger King und KFC mit Schnellladesäule in Laufnähe.
 
 **Live:** https://dagoon84.github.io/karte-laden-essen/
 
-## Inhalt
-- ⚡ **Laden:** EnBW, Aral, Tesla, Ionity, E.ON – große Kreise = ≥ 150 kW
-- 🍴 **Essen:** McDonald's, KFC, Burger King
-- Jede Ebene einzeln schaltbar, Kombi-Knopf ⚡🍴, Entfernungs-Regler am rechten Rand
-- 📍 Eigener Standort über das Browser-GPS (die Position verlässt das Gerät nicht)
-- Route per Klick in Google Maps
-- Handy- und Desktop-Ansicht automatisch
+![Vorschau](web/symbol/vorschau.png)
 
-## Wie es funktioniert
-- Reine statische Seite (HTML/JS, [Leaflet](https://leafletjs.com) + MarkerCluster), kein Server, keine Cookies, nichts wird gespeichert außer der Regler-Einstellung im eigenen Browser.
-- `abruf.py` (nur Python-Standardbibliothek) holt die Standorte per [Overpass API](https://overpass-api.de) aus OpenStreetMap, anhand der `brand:wikidata`-/`operator:wikidata`-Tags. Ladepunkte desselben Anbieters im Umkreis von 80 m werden zu einem Standort zusammengefasst.
-- Eine GitHub Action führt `abruf.py` jeden Sonntag aus und veröffentlicht die Seite neu auf GitHub Pages.
+## Was sie kann
+- **Stopps finden:** Restaurants, bei denen eine Säule von EnBW, Aral pulse, Tesla, Ionity oder E.ON höchstens 50 m bis 1 km entfernt ist. Alternativ alle Orte einzeln.
+- **Route planen:** Start und Ziel eingeben, die Stopps entlang der Strecke erscheinen in Fahrtrichtung mit Kilometer, Ankunftszeit und Umweg. „Pause nach etwa 2 h“ grenzt sie ein.
+- **Filtern:** jetzt geöffnet (auf der Route: bei Ankunft), Ladeleistung, Drive-in, Marken.
+- **Details:** Öffnungszeiten, Leistung und Zahl der Ladepunkte, Fußweg, Fahrzeit vom eigenen Standort.
+- **Navigation:** wahlweise zur Ladesäule oder zum Restaurant, mit Apple Karten, Google Maps oder Waze. Die Führung läuft damit auch über CarPlay und Android Auto.
+- **Merken und teilen:** Lieblingsstopps bleiben im Browser, jeder Stopp und jede Route hat einen eigenen Link.
+- Hell und dunkel, Handy, Tablet und Desktop, als App installierbar. Ohne Netz bleiben Liste, Details und bereits besuchte Kartenausschnitte nutzbar.
 
-## Selbst betreiben
+## Aufbau
+Statische Seite ohne Build-Schritt, ohne Server, ohne Cookies.
+
+| Datei | Aufgabe |
+| --- | --- |
+| `abruf.py` | holt die Daten und baut `web/daten/karte.json` (nur Python-Standardbibliothek) |
+| `web/js/daten.js` | Standorte, Filter, Paare aus Restaurant und Säule |
+| `web/js/zeiten.js` | liest Öffnungszeiten im OSM-Format |
+| `web/js/dienste.js` | Ortssuche und Routen |
+| `web/js/karte.js` | MapLibre-Karte, gezeichnete Schilder |
+| `web/js/app.js` | Bedienung |
+| `web/sw.js` | Offline-Betrieb |
+
+Eine GitHub Action holt die Daten jeden Sonntag neu und veröffentlicht die Seite. Fällt eine Quelle aus, bleibt ihr letzter Stand erhalten.
+
 ```sh
-python3 abruf.py              # alle Daten → web/daten/*.json
-python3 abruf.py kfc eon      # nur einzelne Ebenen
+python3 abruf.py              # alles neu holen
+python3 abruf.py --sparsam    # nur, was fehlt oder älter als 8 Tage ist
 python3 -m http.server -d web 8000
+node --test test/zeiten.test.mjs
 ```
-Für das Browser-GPS braucht die Seite https (oder `localhost`).
+Standort und Offline-Betrieb brauchen https (Standort auch `localhost`).
+
+## Datenschutz
+Filter, Merkliste und letzte Suchen liegen nur im Browser. Das Gerät spricht mit diesen Diensten:
+- **OpenFreeMap:** Kartenbilder (bei Ausfall openstreetmap.org)
+- **Photon (komoot):** Suchtext und ungefähre Kartenmitte, sobald du einen Ort suchst
+- **OSRM von FOSSGIS**, bei Ausfall project-osrm.org: Start, Ziel und geöffnete Stopps, sobald du eine Route planst oder die Fahrzeit abfragst. Das gilt auch für den eigenen Standort, wenn du ihn als Start wählst.
 
 ## Daten & Lizenzen
-- Kartendaten und Standorte © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). Vollständigkeit und Aktualität hängen von OSM ab.
-- Kartenkacheln von openstreetmap.org (bitte [Nutzungsrichtlinie](https://operations.osmfoundation.org/policies/tiles/) beachten).
-- Leaflet (BSD-2) und Leaflet.markercluster (MIT) liegen in `web/lib`.
-- Markennamen gehören ihren Inhabern; dieses Projekt ist privat und mit keinem der Unternehmen verbunden.
+- Restaurants, Öffnungszeiten, Kartendaten: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/)
+- Ladesäulen: [Ladesäulenregister der Bundesnetzagentur](https://www.bundesnetzagentur.de/ladesaeulenregister), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), mit OpenStreetMap zusammengeführt. Säulen, die nur in OpenStreetMap stehen, sind gekennzeichnet.
+- [MapLibre GL JS](https://maplibre.org) (BSD-3), Schrift [Barlow](https://github.com/jpt/barlow) (OFL 1.1); Lizenztexte liegen bei den Dateien.
+- Markennamen gehören ihren Inhabern. Privates Projekt ohne Verbindung zu den Unternehmen.

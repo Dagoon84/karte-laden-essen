@@ -19,34 +19,32 @@ concurrency:
 jobs:
   bauen:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      # Letzten veröffentlichten Stand holen – so bleibt die Seite gefüllt, auch wenn Overpass überlastet ist
+      - uses: actions/checkout@v7
+      - name: Öffnungszeiten-Test
+        run: node --test test/zeiten.test.mjs
+      # Letzten Stand beider Quellen holen: Fällt eine aus, bleibt ihr alter Stand auf der Seite
       - name: Letzten Datenstand von der Seite holen
         run: |
-          for n in meta enbw aral tesla ionity eon mcdonalds kfc burgerking; do
-            curl -fsS -o "web/daten/$n.json" "https://dagoon84.github.io/karte-laden-essen/daten/$n.json" || rm -f "web/daten/$n.json"
+          mkdir -p web/daten/quelle
+          for n in osm register; do
+            curl -fsS --compressed --retry 3 -o "web/daten/quelle/$n.json" "https://dagoon84.github.io/karte-laden-essen/daten/quelle/$n.json" || rm -f "web/daten/quelle/$n.json"
           done
-      # Bei Code-Änderungen (push) nur fehlende Ebenen abrufen; sonntags/manuell alle
-      - name: OSM-Daten über Overpass holen
+      # Bei Code-Änderungen (push) nur holen, was fehlt oder zu alt ist; sonntags/manuell alles
+      - name: Daten holen (OpenStreetMap, Ladesäulenregister)
+        run: python3 abruf.py ${{ github.event_name == 'push' && '--sparsam' || '' }}
+      - name: Fassung für den Offline-Speicher stempeln
         run: |
-          if [ "${{ github.event_name }}" = push ]; then
-            fehlt=""
-            for n in enbw aral tesla ionity eon mcdonalds kfc burgerking; do [ -f "web/daten/$n.json" ] || fehlt="$fehlt $n"; done
-            if [ -z "$fehlt" ]; then echo "Code-Änderung – vorhandene Daten werden weiterverwendet"; exit 0; fi
-            echo "Fehlende Ebenen:$fehlt"
-            python3 abruf.py $fehlt || echo "::warning::Overpass-Abruf unvollständig"
-          else
-            python3 abruf.py || echo "::warning::Overpass-Abruf unvollständig – für fehlende Ebenen bleibt der alte Stand"
-          fi
-      - name: Prüfen, ob alle Daten da sind
-        run: test "$(ls web/daten/*.json | wc -l)" -eq 9
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+          sed -i 's/^const VERSION = .*/const VERSION = "${{ github.run_id }}-${{ github.run_attempt }}";/' web/sw.js
+          grep '^const VERSION = "[0-9]' web/sw.js
+          test -s web/daten/karte.json
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: web
   veroeffentlichen:
+    if: github.ref == 'refs/heads/main'
     needs: bauen
     runs-on: ubuntu-latest
     environment:
@@ -54,4 +52,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
