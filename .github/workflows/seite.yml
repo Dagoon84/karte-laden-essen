@@ -53,3 +53,32 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
+  # Damit die Karte ohne Zutun aktuell bleibt
+  wachhalten:
+    if: github.ref == 'refs/heads/main'
+    needs: veroeffentlichen
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      # GitHub schaltet Zeitpläne nach 60 Tagen ohne Aktivität ab; erneutes Einschalten setzt die Frist zurück
+      - name: Zeitplan eingeschaltet halten
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/seite.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # Bleibt eine Quelle wochenlang aus, schlägt der Lauf fehl und GitHub schickt eine Mail
+      - name: Alter der veröffentlichten Daten prüfen
+        run: |
+          curl -fsS --compressed --retry 3 "https://dagoon84.github.io/karte-laden-essen/daten/karte.json?${{ github.run_id }}" -o karte.json
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          stand, alt = json.load(open("karte.json"))["stand"], []
+          for quelle, tage in (("osm", 22), ("register", 100)):
+              t = datetime.fromisoformat(stand[quelle])
+              alter = (datetime.now(timezone.utc) - (t if t.tzinfo else t.replace(tzinfo=timezone.utc))).days
+              print(quelle, stand[quelle][:10], f"{alter} Tage alt")
+              if alter > tage:
+                  alt.append(quelle)
+          raise SystemExit(f"Zu alt: {', '.join(alt)}" if alt else 0)
+          PY
