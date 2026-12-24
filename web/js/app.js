@@ -1,5 +1,5 @@
 // Essen & Laden – Bedienung
-import { MARKEN, ESSEN, LADER, STUFEN, orte, lade, ladeSonst, anbieter, auswahl, passendeLader, finde, meter } from "./daten.js";
+import { MARKEN, ESSEN, LADER, STUFEN, orte, lade, ladeSonst, anbieter, auswahl, passendeLader, finde, meter, sucheEigene } from "./daten.js";
 import { statusText, woche, status } from "./zeiten.js";
 import { sucheOrt, route as holeRoute, strecke, umweg } from "./dienste.js";
 import { belegung, belegungText, holeBelegung } from "./belegung.js";
@@ -75,7 +75,7 @@ function liveUmgebung() {
     const m = karteMitte();
     if (!m || m.z < 12 || fahrt || document.hidden || !geladen) return;
     const drin = karte.imBild();
-    frageLive([...new Set(stopps.filter((s) => drin(s.p)).map((s) => ({ s, d: meter(m, s.p) })).sort((a, b) => a.d - b.d).slice(0, 8).flatMap(({ s }) => (s.p.typ === "lader" ? [s.p] : s.lader.map((x) => x.l))))], false);
+    frageLive([...new Set(stopps.filter((s) => drin(s.p)).map((s) => ({ s, d: meter(m, s.p) })).sort((a, b) => a.d - b.d).slice(0, m.z >= 14 ? 60 : 8).flatMap(({ s }) => (s.p.typ === "lader" ? [s.p] : s.lader.map((x) => x.l))))], false);
   }, 700);
 }
 function erneuereLive() { if (document.hidden || !geladen) return; if (offenerOrt) frageLive(blattLader()); liveUmgebung(); }
@@ -367,7 +367,12 @@ function suchfeld(art, uebernimm) {
       if (nr !== lauf) return;
       if (sofort && t[0]) return nimm(t[0]);
       zeige(t, t.length ? "" : "Nichts gefunden. Prüfe die Schreibweise.");
-    } catch (e) { if (e.name !== "AbortError" && nr === lauf) zeige([], navigator.onLine ? "Die Ortssuche antwortet gerade nicht." : "Ohne Netz ist keine Ortssuche möglich."); }
+    } catch {
+      if (nr !== lauf || document.activeElement !== feld) return;
+      const t = sucheEigene(text), grund = navigator.onLine ? "Die Adresssuche antwortet gerade nicht." : "Ohne Netz gibt es keine Adresssuche.";
+      if (sofort && t[0]) return nimm(t[0]);
+      zeige(t, `${grund} ${t.length ? "Das sind Orte aus den Daten der Karte." : "Suche nach einer Stadt oder Postleitzahl."}`);
+    }
   };
   feld.addEventListener("input", () => { uebernimm(null); clearTimeout(uhrwerk); uhrwerk = setTimeout(suche, feld.value.trim().length < 2 ? 0 : 280); });
   feld.addEventListener("focus", () => { if (feld.value) feld.select(); if (feld.value.trim().length < 2) zeige(letzte()); });
@@ -564,7 +569,9 @@ async function los() {
   const tag = (d) => new Date(d).toLocaleDateString("de-DE");
   $("stand").textContent = `Stand: OpenStreetMap ${tag(orte.stand.osm)}, Ladesäulenregister ${tag(orte.stand.register)}.`;
   await kartenStart;
-  if (f.marken.has("sonst") || an.stopp?.startsWith("sonst:")) await holeSonst(); else rechne();
+  rechne(); // erst zeigen, was da ist; die große Datei der übrigen Anbieter kommt nach
+  const nachladen = f.marken.has("sonst") || an.stopp?.startsWith("sonst:") ? holeSonst() : null;
+  if (an.stopp?.startsWith("sonst:")) await nachladen;
   zeichneGemerkt(); liveUmgebung();
   if (an.route) { [gewaehlt.von, gewaehlt.nach] = an.route; $("von").value = an.route[0].name; $("nach").value = an.route[1].name; await plane(!an.blick); }
   const p = an.stopp && finde(an.stopp);

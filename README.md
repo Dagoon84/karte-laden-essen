@@ -37,20 +37,21 @@ Eine GitHub Action holt die Daten jeden Sonntag neu und veröffentlicht die Seit
 python3 abruf.py              # alles neu holen
 python3 abruf.py --sparsam    # nur, was fehlt oder älter als 8 Tage ist
 python3 -m http.server -d web 8000
-node --test test/*.test.mjs
+node --test test/*.test.mjs && python3 test/lagen_test.py
 ```
 Standort und Offline-Betrieb brauchen https (Standort auch `localhost`).
 
 ## Datenschutz
 Filter, Merkliste und letzte Suchen liegen nur im Browser. Das Gerät spricht mit diesen Diensten:
 - **OpenFreeMap:** Kartenbilder (bei Ausfall openstreetmap.org)
-- **Photon (komoot):** Suchtext und ungefähre Kartenmitte, sobald du einen Ort suchst
+- **Photon (komoot):** Suchtext und ungefähre Kartenmitte, sobald du einen Ort suchst; antwortet es nicht, sucht die Karte Städte und Postleitzahlen in ihren eigenen Daten
 - **MobiData BW:** Koordinaten des geöffneten Stopps und, nah herangezoomt, der Stopps im Bild, um die Belegung abzufragen
 - **OSRM von FOSSGIS**, bei Ausfall project-osrm.org: Start, Ziel und geöffnete Stopps, sobald du eine Route planst oder die Fahrzeit abfragst. Das gilt auch für den eigenen Standort, wenn du ihn als Start wählst.
 
 ## Daten & Lizenzen
 - Restaurants, Öffnungszeiten, Kartendaten: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/)
 - Ladesäulen: [Ladesäulenregister der Bundesnetzagentur](https://www.bundesnetzagentur.de/ladesaeulenregister), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), mit OpenStreetMap zusammengeführt. Säulen, die nur in OpenStreetMap stehen, sind gekennzeichnet.
+- Falsche Koordinaten im Register: `abruf.py` vergleicht jede Lage mit den Säulen anderer Betreiber in derselben Postleitzahl, demselben Ort und Kreis. Passt sie nicht, wird die Adresse über [Nominatim](https://nominatim.org) gesucht (höchstens eine Anfrage pro Sekunde) und die Säule verschoben oder, wenn nichts gefunden wird und sie weit daneben liegt, weggelassen. Schon gesuchte Adressen stehen in `adressen.json`. Abweichungen unter etwa 8 km bleiben unbemerkt.
 - Belegung: [MobiData BW](https://mobidata-bw.de), Open Charge Point Database. Enthält Daten von Eco-Movement und EnBW ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de)) sowie weiterer Betreiber (CC0), hier den Standorten des Registers zugeordnet und zusammengezählt.
 - [MapLibre GL JS](https://maplibre.org) (BSD-3), Schrift [Barlow](https://github.com/jpt/barlow) (OFL 1.1); Lizenztexte liegen bei den Dateien.
 - Markennamen gehören ihren Inhabern. Privates Projekt ohne Verbindung zu den Unternehmen.

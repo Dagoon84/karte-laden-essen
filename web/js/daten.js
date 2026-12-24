@@ -76,6 +76,30 @@ function paare() {
   }
 }
 
+const glatt = (s) => s.toLowerCase().replaceAll("ß", "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+/** Ortssuche ohne Netz: Städte und Postleitzahlen aus den eigenen Adressen, genaue Treffer und Orte mit vielen Einträgen zuerst */
+export function sucheEigene(text, liste = [...orte.essen, ...orte.lader]) {
+  const t = glatt(text), zahl = t.match(/^\d{2,5}/)?.[0], wort = t.replace(/^\d+\s*/, "");
+  if (!zahl && wort.length < 2) return [];
+  const felder = new Map();
+  for (const p of liste) {
+    const [, plz, stadt] = /^(\d{5})\s+(.+)$/.exec(p.o) || [];
+    if (!plz) continue;
+    // Gleichnamige Orte trennt der Anfang der Postleitzahl; bei einer Postleitzahl als Suche zählt nur sie
+    const k = zahl ? plz + stadt : plz.slice(0, 2) + stadt;
+    felder.has(k) ? felder.get(k).push(p) : felder.set(k, [p]);
+  }
+  const aus = [];
+  for (const l of felder.values()) {
+    const plz = l[0].o.slice(0, 5), name = l[0].o.slice(6), g = glatt(name);
+    if (zahl && !plz.startsWith(zahl)) continue;
+    if (wort && !` ${g}`.includes(` ${wort}`)) continue;
+    const mitte = (f) => l.map((p) => p[f]).sort((a, b) => a - b)[l.length >> 1];
+    aus.push({ name, wo: zahl || l.length === 1 ? plz : `PLZ ${plz.slice(0, 2)}…`, la: mitte("la"), lo: mitte("lo"), gross: 12, rang: (g === wort ? 2 : g.startsWith(wort) ? 1 : 0) * 1e6 + l.length });
+  }
+  return aus.sort((a, b) => b.rang - a.rang).slice(0, 6).map(({ rang, ...o }) => o);
+}
+
 /** Ladesäulen eines Restaurants, die zum Filter passen */
 export const passendeLader = (r, f) => r.nah.filter(({ l, m }) => m <= f.m && f.marken.has(l.art) && l.kw >= f.kw);
 

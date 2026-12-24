@@ -22,8 +22,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Tests (Öffnungszeiten, Belegung)
-        run: node --test test/*.test.mjs
+      - name: Tests
+        run: node --test test/*.test.mjs && python3 test/lagen_test.py
       # Letzten Stand beider Quellen holen: Fällt eine aus, bleibt ihr alter Stand auf der Seite
       - name: Letzten Datenstand von der Seite holen
         run: |

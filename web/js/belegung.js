@@ -58,7 +58,7 @@ export function belegungText(staende, punkte = 0) {
   return { art: frei ? "offen" : "zu", text, rest: rest.join(", "), frei, gesamt };
 }
 
-// Der Dienst verträgt keine gleichzeitigen Anfragen (429): eine nach der anderen, der geöffnete Stopp zuerst
+// Schonend: eine Anfrage nach der anderen, der geöffnete Stopp zuerst
 const warte = (ms) => new Promise((ja) => setTimeout(ja, ms));
 let schlange = [], laeuft = false, umgebungNr = 0;
 const reihe = (tun, eilig) => new Promise((ja, nein) => { schlange[eilig ? "unshift" : "push"]({ tun, ja, nein }); if (!laeuft) abarbeiten(); });
@@ -88,7 +88,7 @@ export async function holeBelegung(lader, eilig = true) {
 async function frage(offen) {
   const mitte = { la: offen.reduce((s, l) => s + l.la, 0) / offen.length, lo: offen.reduce((s, l) => s + l.lo, 0) / offen.length };
   const radius = Math.ceil(Math.max(...offen.map((l) => meter(mitte, l)))) + 160;
-  const q = new URLSearchParams({ lat: mitte.la.toFixed(5), lon: mitte.lo.toFixed(5), radius, exclude_source_uids: "bnetza_api", limit: 1000 });
+  const q = new URLSearchParams({ lat: mitte.la.toFixed(5), lon: mitte.lo.toFixed(5), radius, exclude_source_uids: "bnetza_api", limit: 499 }); // ab 500 drosselt der Dienst
   let r;
   for (const pause of [800, 2000, 4000, 0]) {
     r = await fetch(`${API}?${q}`, { signal: AbortSignal.timeout(12000) });
@@ -97,6 +97,7 @@ async function frage(offen) {
   }
   if (!r.ok) throw new Error(`Belegung nicht abrufbar (${r.status})`);
   const dl = (radius + 200) / 111320, umfeld = orte.lader.filter((l) => Math.abs(l.la - mitte.la) < dl && Math.abs(l.lo - mitte.lo) < dl * 1.8);
-  const stand = ordneZu((await r.json()).items || [], umfeld);
-  for (const l of offen) speicher.set(l.id, { zeit: Date.now(), stand: stand.get(l) || null });
+  const antwort = await r.json(), stand = ordneZu(antwort.items || [], umfeld), ganz = !antwort.next_offset;
+  // die Antwort gilt auch für alle anderen Säulen im abgefragten Kreis
+  for (const l of new Set([...offen, ...umfeld.filter((l) => meter(mitte, l) <= radius - 150)])) if (ganz || stand.has(l)) speicher.set(l.id, { zeit: Date.now(), stand: stand.get(l) || null });
 }

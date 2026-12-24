@@ -163,8 +163,11 @@ function ortsEbenen() {
   // auf einer Route stehen Stopps dicht: blaue Punkte zeigen alle, Schilder nur, soweit Platz ist (stärkste zuerst)
   map.addLayer({ id: "punkte", type: "circle", source: "orte", filter: einzeln, layout: { visibility: routenModus ? "visible" : "none" }, paint: { "circle-radius": 5, "circle-color": BLAU, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
   map.addLayer({ id: "meter", type: "symbol", source: "verbindung", minzoom: 13, layout: { "symbol-placement": "line-center", "icon-image": ["get", "bild"], "icon-rotation-alignment": "viewport", "icon-allow-overlap": false } });
-  map.addLayer({ id: "nah", type: "symbol", source: "nah", layout: { "icon-image": ["get", "bild"], "icon-anchor": ["get", "anker"], "icon-allow-overlap": true } });
+  // Kombi: Restaurantschild über der Säule; Einzelansicht: Säule mit Belegung über dem einfachen Schild
+  const nah = () => map.addLayer({ id: "nah", type: "symbol", source: "nah", layout: { "icon-image": ["get", "bild"], "icon-anchor": ["get", "anker"], "icon-allow-overlap": true } });
+  if (filter?.modus !== "alle") nah();
   map.addLayer({ id: "schilder", type: "symbol", source: "orte", filter: einzeln, layout: { "icon-image": ["get", "bild"], "icon-anchor": "bottom", "icon-allow-overlap": !routenModus, "icon-padding": 1, "symbol-sort-key": routenModus ? ["-", 0, ["get", "kw"]] : ["get", "kw"] } });
+  if (filter?.modus === "alle") nah();
   map.addLayer({ id: "gruppen", type: "symbol", source: "orte", filter: ["has", "point_count"], layout: { "icon-image": ["concat", "c|", ["to-string", ["get", "point_count"]]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
 }
 
@@ -204,14 +207,19 @@ function nahbereich() {
   }
   if (gewaehlt?.typ === "essen" && !stopps.some((s) => s.p === gewaehlt)) stopps.push({ p: gewaehlt, lader: passendeLader(gewaehlt, filter) });
   const lader = new Map(), linien = [];
+  // Einzelansicht: über die Säulenschilder im Bild kommt dasselbe Schild mit den freien Plätzen (erst ohne Gruppen)
+  if (filter.modus === "alle" && map.getZoom() >= 14) {
+    const b = map.getBounds();
+    for (const { p } of liste) if (p.typ === "lader" && belegungText([belegung(p)]) && b.contains([p.lo, p.la])) lader.set(p.id, { l: p, unten: false });
+  }
   for (const s of stopps) for (const { l, m } of s.lader) {
     const unten = (l.la - s.p.la) * 111320 < 56 * meterJePixel(s.p.la, map.getZoom()); // sonst verdeckt das Restaurantschild die Säule
-    if (!lader.has(l.id) || unten) lader.set(l.id, { l, unten });
+    if (filter.modus !== "alle" && (!lader.has(l.id) || unten)) lader.set(l.id, { l, unten });
     linien.push({ type: "Feature", properties: { bild: `m|${m}` }, geometry: { type: "LineString", coordinates: [[s.p.lo, s.p.la], [l.lo, l.la]] } });
   }
   setze("umkreis", { type: "FeatureCollection", features: stopps.map((s) => kreis(s.p, filter.m)) });
   setze("verbindung", { type: "FeatureCollection", features: linien });
-  setze("nah", { type: "FeatureCollection", features: filter.modus === "alle" ? [] : [...lader.values()].filter(({ l }) => l !== gewaehlt).map(({ l, unten }) => punkt(l, { id: l.id, bild: saeule(l, unten, !routenModus), anker: unten ? "top" : "bottom" })) });
+  setze("nah", { type: "FeatureCollection", features: [...lader.values()].filter(({ l }) => l !== gewaehlt).map(({ l, unten }) => punkt(l, { id: l.id, bild: saeule(l, unten, !routenModus), anker: unten ? "top" : "bottom" })) });
 }
 
 /** Nach einer Abfrage die Schilder der sichtbaren Säulen erneuern */

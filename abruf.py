@@ -4,6 +4,7 @@
 Quellen
   1. OpenStreetMap (Overpass)      – Restaurants mit Öffnungszeiten, Ladesäulen mit genauer Lage
   2. Ladesäulenregister der BNetzA – alle gemeldeten Ladesäulen mit Adresse und Leistung (CC BY 4.0)
+     Unglaubwürdige Koordinaten werden über die Adresse berichtigt (Nominatim, OSM-Daten)
 
 Beide Rohstände liegen verdichtet in web/daten/quelle/. Fällt eine Quelle aus, wird ihr letzter
 Stand weiterverwendet; die jeweils andere Quelle wird trotzdem aktualisiert.
@@ -21,7 +22,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -33,6 +34,8 @@ KENNUNG = {"User-Agent": "karte-laden-essen/2.0 (github.com/Dagoon84/karte-laden
 OVERPASS = ["https://overpass-api.de/api/interpreter",
             "https://overpass.private.coffee/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+ADRESSEN = Path(__file__).resolve().parent / "adressen.json"  # Grundstock schon gesuchter Adressen, neue merkt sich die Quelldatei
 REGISTER_SEITE = "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/start.html"
 
 # Anbieter: Muster für die OSM-Tags operator/network/brand, Wikidata-Kennung, Muster für den Betreiber im Register,
@@ -133,7 +136,9 @@ def osm_lader(elemente):
             continue
         kap = t.get("capacity", "")
         p["kw"] = round(max([zahl(v) for k, v in t.items() if k.endswith(":output")] or [0]))
-        p["n"] = int(kap) if kap.isdigit() else 0
+        p["n"] = int(kap) if kap.isdigit() and int(kap) <= 60 else 0  # „1000“ meint dort die Leistung
+        if p["kw"] > 1500:  # in Watt eingetragen
+            p["kw"] = round(p["kw"] / 1000)
         p["s"], p["o"] = adresse(t)
         for art, (muster, wikidata, _, _) in LADER.items():
             if t.get("operator:wikidata") == wikidata or any(
@@ -209,11 +214,104 @@ def autobahn(text):
 
 def kurzname(betreiber):
     """"Lidl Dienstleistung GmbH & Co. KG" → "Lidl" – Rechtsformen und Füllwörter weg, der Rest bleibt lesbar"""
-    n = " ".join(betreiber.split())
-    n = re.sub(r"(?i)\s*\(haftungsbeschränkt\)|\s*&\s*Co\.?\s*(KG|oHG|KGaA)\b.*|\s+(g?GmbH|mbH|AG|SE|KG|KGaA|oHG|OHG|UG|eG|e\.\s?G\.|e\.\s?V\.|e\.\s?K\.|GbR|AöR|Aktiengesellschaft|Limited|Ltd\.?|B\.V\.)(?=\W|$)", "", n)
+    n = re.sub(r"\S+@\S+|\bwww\.\S+", "", " ".join(betreiber.split()))
+    n = re.sub(r"^(.{4,}?) \1$", r"\1", n)
+    n = re.sub(r"(?i)\s*\(haftungsbeschränkt\)|\s*([&+]|\bu\.)\s*Co\s?\.?\s*(KG|oHG|KGaA)\b.*|\s+(g?GmbH|mbH|AG|SE|KG|KGaA|oHG|OHG|UG|eG|e\.\s?G\.|e\.\s?V\.|e\.\s?K\.|GbR|AöR|Aktiengesellschaft|Limited|Ltd\.?|B\.V\.)(?=\W|$)", "", n)
     n = re.sub(r"(?i)\s+(Deutschland|Germany|Dienstleistung|Immobilienverwaltungs-SE|Gesellschaft für verteilte Energiesysteme|Charging Solutions Deutschland|Public 1)\b", "", n)
-    n = re.sub(r"(\s+(Versorgungs|Stiftung|Holding))+$", "", n)
+    # was vor „GmbH“ übrig bleibt: „Lorenz Hotelbetriebs“, „Riedl Verwaltungs“
+    n = re.sub(r"(?i)\bhotelbetriebs(?=-|$)", "Hotel", n)
+    n = re.sub(r"(?i)(\s+(Stiftung|Holding|und|&|u\.|\S+-|\S*(ungs|triebs|handels|schafts)))+$", "", n)
     return n.strip(" ,-&") or betreiber
+
+
+def norm(text):
+    return re.sub(r"[^a-z0-9äöü]", "", text.lower().replace("ß", "ss").replace("strasse", "str"))
+
+
+def suche_adresse(p):
+    """Mögliche Lagen einer Adresse → [[Breite, Länge, Postleitzahl], …]; ohne Postleitzahl gesucht, denn auch die kann falsch sein"""
+    if not p["s"] or not p["ort"]:
+        return []
+    frage = urllib.parse.urlencode({"street": p["s"], "city": p["ort"], "countrycodes": "de", "format": "jsonv2", "addressdetails": 1, "limit": 10})
+    with urllib.request.urlopen(urllib.request.Request(f"{NOMINATIM}?{frage}", headers=KENNUNG), timeout=30) as r:
+        treffer = json.load(r)
+    return [[round(float(t["lat"]), 5), round(float(t["lon"]), 5), t.get("address", {}).get("postcode", "")] for t in treffer]
+
+
+def waehle(p, treffer):
+    """Treffer nahe der gemeldeten Lage bestätigt sie; sonst zählt der mit passender Postleitzahl (Zahlendreher am Ende erlaubt)"""
+    for n in (5, 2):
+        for la, lo, plz in treffer:
+            if plz and plz[:n] == p["plz"][:n]:
+                return {"la": la, "lo": lo}
+    return None
+
+
+def fragwuerdig(zeilen):
+    """Koordinaten, die nicht zur eigenen Adresse passen: Säulen anderer Betreiber mit gleicher Postleitzahl, gleichem Ort
+    oder gleichem Kreis stehen alle weit weg, oder ein Betreiber hat Säulen vieler Orte auf denselben Punkt gelegt.
+    → [(Zeile, km bis zum nächsten passenden Nachbarn)]"""
+    gleich = {k: defaultdict(list) for k in ("plz", "ort", "kreis")}
+    punkt = defaultdict(set)
+    for p in zeilen:
+        punkt[p["la"], p["lo"]].add(p["plz"])
+        for k in gleich:
+            gleich[k][p[k]].append(p)
+
+    def fern(p, k):
+        return min((meter(p, q) / 1000 for q in gleich[k][p[k]] if q["b"] != p["b"]), default=None)
+
+    aus = []
+    for p in zeilen:
+        if not (47.2 < p["la"] < 55.1 and 5.8 < p["lo"] < 15.1):
+            aus.append((p, 999))
+            continue
+        plz = fern(p, "plz")
+        if plz is None or plz > 8:
+            ort = fern(p, "ort")
+            if ort is None or ort > 8:
+                da = [d for d in (plz, ort, fern(p, "kreis")) if d is not None]
+                if da and (min(da) > 8 or (plz or 0) > 15 and (ort or 0) > 15):
+                    aus.append((p, min(da)))
+                    continue
+        if len(punkt[p["la"], p["lo"]]) >= 3:
+            aus.append((p, 0))
+    return aus
+
+
+def berichtige(zeilen, bekannt):
+    """Fragwürdige Lagen über die Adresse prüfen. Liegt die Adresse woanders, gilt sie; ist sie nicht zu finden und
+    die Koordinate klar falsch, entfällt der Eintrag. bekannt: Suchergebnisse früherer Läufe, damit jede Adresse nur
+    einmal gefragt wird (Nominatim erlaubt eine Anfrage pro Sekunde)."""
+    adressen, raus, zahlen, pannen = {}, set(), Counter(), 0
+    for p, km in fragwuerdig(zeilen):
+        k = f'{p["s"]}|{p["o"]}'
+        if k not in adressen:
+            if k in bekannt:
+                adressen[k] = bekannt[k]
+            elif pannen < 3 and zahlen["Anfragen"] < 900:
+                zahlen["Anfragen"] += 1
+                try:
+                    adressen[k] = suche_adresse(p)
+                    pannen = 0
+                except Exception as e:
+                    pannen += 1
+                    melde(f"  Adresssuche: {e}")
+                time.sleep(1.2)
+        treffer, ziel = adressen.get(k, []), None
+        # gleicher Punkt für viele Orte (km = 0): dort ist schon eine kleine Abweichung verdächtig
+        if any(meter(p, {"la": t[0], "lo": t[1]}) <= (2000 if km else 300) for t in treffer):
+            zahlen["bestätigt"] += 1
+        elif ziel := waehle(p, treffer):
+            p.update(ziel)
+            zahlen["verschoben"] += 1
+        elif km > 10 and (k in adressen or km == 999):  # ohne Antwort der Adresssuche bleibt der Eintrag stehen
+            raus.add(id(p))
+            zahlen["entfernt"] += 1
+        else:
+            zahlen["ungeklärt, belassen"] += 1
+    melde("  Lagen geprüft:", ", ".join(f"{n} {was}" for was, n in zahlen.items()))
+    return [p for p in zeilen if id(p) not in raus], adressen
 
 
 def hole_register():
@@ -231,29 +329,40 @@ def hole_register():
     tag = (re.findall(r"\d{4}-\d\d-\d\d", url) or [""])[0]
     zeilen = csv.reader(io.StringIO(lies(url, 300).decode("utf-8-sig", "replace"), newline=""), delimiter=";")
     kopf = next(z for z in zeilen if z and z[0] == "Ladeeinrichtungs-ID")
-    aus, orte, sonst = {art: [] for art in LADER}, Counter(), {}
+    aus, orte, sonst, alle, namen = {art: [] for art in LADER}, Counter(), {}, [], {}
     stecker = [i for i, k in enumerate(kopf) if k.startswith("Nennleistung Stecker")]
     i = {k: kopf.index(k) for k in ("Betreiber", "Status", "Anzahl Ladepunkte", "Straße", "Hausnummer", "Adresszusatz",
-                                    "Postleitzahl", "Ort", "Breitengrad", "Längengrad")}
+                                    "Postleitzahl", "Ort", "Kreis/kreisfreie Stadt", "Breitengrad", "Längengrad")}
     for z in zeilen:
         if len(z) <= i["Längengrad"]:
             continue
-        la, lo = zahl(z[i["Breitengrad"]]), zahl(z[i["Längengrad"]])
-        if not (47 < la < 55.2 and 5.5 < lo < 15.3):
-            continue
-        plz_ort = f'{z[i["Postleitzahl"]].strip()} {z[i["Ort"]].strip()}'.strip()
-        orte[(round(la, 2), round(lo, 2), plz_ort)] += 1
         if z[i["Status"]] != "In Betrieb":
             continue
-        for art, (_, _, betreiber, _) in [*LADER.items(), (None, ("", "", "", 0))]:
-            if re.search(betreiber, z[i["Betreiber"]], re.I):
-                kw = [zahl(z[s]) for s in stecker if s < len(z)]
-                liste = aus[art] if art else sonst.setdefault(kurzname(z[i["Betreiber"]]), [])
-                liste.append({"la": round(la, 5), "lo": round(lo, 5), "kw": round(max(kw or [0])),
-                                 "n": int(zahl(z[i["Anzahl Ladepunkte"]])), "hpc": sum(k >= 150 for k in kw),
-                                 "s": f'{z[i["Straße"]].strip()} {z[i["Hausnummer"]].strip()}'.strip().removesuffix(" 0"), "o": plz_ort,
-                                 "ab": autobahn(z[i["Adresszusatz"]] + " " + z[i["Straße"]])})
-                break
+        kw = [zahl(z[s]) for s in stecker if s < len(z)]
+        alle.append({"la": round(zahl(z[i["Breitengrad"]]), 5), "lo": round(zahl(z[i["Längengrad"]]), 5), "kw": round(max(kw or [0])),
+                     "n": int(zahl(z[i["Anzahl Ladepunkte"]])), "hpc": sum(k >= 150 for k in kw),
+                     "s": f'{z[i["Straße"]].strip()} {z[i["Hausnummer"]].strip()}'.strip().removesuffix(" 0"),
+                     "o": f'{z[i["Postleitzahl"]].strip()} {z[i["Ort"]].strip()}'.strip(), "ab": autobahn(z[i["Adresszusatz"]] + " " + z[i["Straße"]]),
+                     "b": z[i["Betreiber"]].strip(), "plz": z[i["Postleitzahl"]].strip(), "ort": z[i["Ort"]].strip(), "kreis": z[i["Kreis/kreisfreie Stadt"]].strip()})
+    bekannt = {}
+    for pfad in (ADRESSEN, QUELLE / "register.json"):
+        try:
+            d = json.loads(pfad.read_text(encoding="utf-8"))
+            bekannt.update(d.get("adressen", {}))
+        except (OSError, ValueError):
+            pass
+    alle, adressen = berichtige(alle, bekannt)
+    for p in alle:
+        orte[(round(p["la"], 2), round(p["lo"], 2), p["o"])] += 1
+        betreiber = p.pop("b")
+        for k in ("plz", "ort", "kreis"):
+            del p[k]
+        art = next((art for art, (_, _, muster, _) in LADER.items() if re.search(muster, betreiber, re.I)), None)
+        if art:
+            aus[art].append(p)
+        else:
+            name = kurzname(betreiber)
+            sonst.setdefault(namen.setdefault(norm(name) or name, name), []).append(p)  # „CUBOS Service“ = „Cubos Service“
     aus = {art: gruppiere(liste) for art, liste in aus.items()}
     for art, (*_, mindest) in LADER.items():
         if len(aus[art]) < mindest * 0.7:
@@ -266,7 +375,7 @@ def hole_register():
     for (la, lo, name), n in orte.items():
         if n > felder.get((la, lo), (0, ""))[0]:
             felder[(la, lo)] = (n, name)
-    return {"tag": tag, "lader": aus, "sonst": verdichte(sonst), "orte": [[la, lo, name] for (la, lo), (_, name) in sorted(felder.items())]}
+    return {"tag": tag, "lader": aus, "sonst": verdichte(sonst), "adressen": adressen, "orte": [[la, lo, name] for (la, lo), (_, name) in sorted(felder.items())]}
 
 
 def verdichte(sonst):
@@ -351,7 +460,7 @@ def quelle(name, holen, sparsam, braucht=()):
 
 def main():
     sparsam = "--sparsam" in sys.argv[1:]
-    register = quelle("register", hole_register, sparsam, ["sonst"])
+    register = quelle("register", hole_register, sparsam, ["sonst", "adressen"])
     osm = quelle("osm", hole_osm, sparsam)
     karte = baue(osm, register)
     schreibe(ZIEL / "karte.json", karte)

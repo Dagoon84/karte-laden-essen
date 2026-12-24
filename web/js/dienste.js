@@ -6,10 +6,11 @@ let abbruch;
 /** Orte und Adressen in Deutschland und Umgebung; bricht die vorige Suche ab */
 export async function sucheOrt(text, nahe) {
   abbruch?.abort();
-  abbruch = new AbortController();
+  const lauf = abbruch = new AbortController();
+  const frist = setTimeout(() => lauf.abort(new DOMException("Zeit abgelaufen", "TimeoutError")), 6000);
   const q = new URLSearchParams({ q: text, lang: "de", limit: 6, bbox: "5.2,46.8,15.6,55.2" });
   if (nahe) { q.set("lat", nahe.la.toFixed(2)); q.set("lon", nahe.lo.toFixed(2)); }
-  const r = await fetch(`${SUCHE}?${q}`, { signal: abbruch.signal });
+  const r = await fetch(`${SUCHE}?${q}`, { signal: lauf.signal }).finally(() => clearTimeout(frist));
   if (!r.ok) throw new Error("Suche nicht erreichbar");
   const gesehen = new Set();
   return (await r.json()).features.map(({ properties: p, geometry: g }) => {
