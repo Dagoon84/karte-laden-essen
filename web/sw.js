@@ -3,13 +3,16 @@
 const VERSION = "lokal";
 const SEITE = `seite-${VERSION}`, KARTE = "karte-1", HOECHSTENS = 600;
 const DATEIEN = ["./", "heim.css", "heim.js", "karte.css", "lib/maplibre-gl.css", "lib/maplibre-gl.js",
-  "js/app.js", "js/daten.js", "js/zeiten.js", "js/dienste.js", "js/karte.js", "daten/karte.json",
+  "js/app.js", "js/daten.js", "js/zeiten.js", "js/dienste.js", "js/karte.js", "js/belegung.js", "daten/karte.json",
   "schrift/barlow-semi-condensed-latin-500-normal.woff2", "schrift/barlow-semi-condensed-latin-600-normal.woff2", "schrift/barlow-semi-condensed-latin-700-normal.woff2",
   "manifest.webmanifest", "symbol/icon.svg", "symbol/icon-192.png"];
+const SONST = "daten/sonst.json";
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(SEITE);
   await c.addAll(DATEIEN.map((d) => new Request(d, { cache: "reload" })));
+  // die große Datei der übrigen Anbieter nur, wer sie schon benutzt; klappt es nicht, kommt sie beim nächsten Bedarf
+  if (await caches.match(SONST)) await c.add(new Request(SONST, { cache: "reload" })).catch(() => {});
   await self.skipWaiting();
 })()));
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
@@ -27,7 +30,11 @@ self.addEventListener("fetch", (e) => {
 
 async function seite(r) {
   const c = await caches.open(SEITE);
-  return (await c.match(r.mode === "navigate" ? "./" : r, { ignoreSearch: true })) || fetch(r);
+  const da = await c.match(r.mode === "navigate" ? "./" : r, { ignoreSearch: true });
+  if (da) return da;
+  const a = await fetch(r);
+  if (a.ok && r.url.endsWith(SONST)) await c.put(r, a.clone()).catch(() => {});
+  return a;
 }
 // Kacheln, Schriften und Symbole ändern sich unter ihrer Adresse nicht
 async function ausSpeicher(e, r) {

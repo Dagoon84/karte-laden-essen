@@ -8,9 +8,12 @@ export const MARKEN = {
   tesla:      { typ: "lader", name: "Tesla" },
   ionity:     { typ: "lader", name: "Ionity" },
   eon:        { typ: "lader", name: "E.ON" },
+  sonst:      { typ: "lader", name: "Sonstige" }, // alle übrigen Anbieter; eigene Datei, erst auf Wunsch geladen
 };
 export const ESSEN = Object.keys(MARKEN).filter((k) => MARKEN[k].typ === "essen");
-export const LADER = Object.keys(MARKEN).filter((k) => MARKEN[k].typ === "lader");
+export const LADER = Object.keys(MARKEN).filter((k) => MARKEN[k].typ === "lader" && k !== "sonst");
+/** Anzeigename: Marke oder, bei sonstigen Säulen, der Betreiber */
+export const anbieter = (p) => p.von || MARKEN[p.art].name;
 export const STUFEN = [50, 100, 200, 300, 500, 1000];
 const WEIT = STUFEN[STUFEN.length - 1];
 
@@ -20,23 +23,38 @@ export function meter(a, b) {
   return Math.sqrt(x * x + y * y) * 111320;
 }
 
-export const orte = { essen: [], lader: [], nachId: new Map(), stand: null };
+export const orte = { essen: [], lader: [], nachId: new Map(), stand: null, sonst: 0, sonstDa: false };
 
 export async function lade() {
   const r = await fetch("daten/karte.json");
   if (!r.ok) throw new Error(`Daten nicht ladbar (${r.status})`);
   const d = await r.json();
-  orte.stand = d.stand;
+  orte.stand = d.stand; orte.sonst = d.sonst || 0;
   for (const art of LADER) for (const [la, lo, kw, n, hpc, s, o, ab, nurOsm] of d.lader[art] || [])
     orte.lader.push({ art, typ: "lader", la, lo, kw, n, hpc, s, o, ab, nurOsm });
   for (const art of ESSEN) for (const [la, lo, s, o, h, fl, z] of d.essen[art] || [])
     orte.essen.push({ art, typ: "essen", la, lo, s, o, h, drive: !!(fl & 1), rolli: !!(fl & 2), z });
-  for (const p of [...orte.essen, ...orte.lader]) {
-    p.id = `${p.art}:${p.la.toFixed(5)},${p.lo.toFixed(5)}`;
-    p.stadt = p.o.replace(/^\d{5}\s*/, "");
-    orte.nachId.set(p.id, p);
-  }
+  [...orte.essen, ...orte.lader].forEach(merke);
   paare();
+}
+function merke(p) {
+  p.id = `${p.art}:${p.la.toFixed(5)},${p.lo.toFixed(5)}`;
+  p.stadt = p.o.replace(/^\d{5}\s*/, "");
+  orte.nachId.set(p.id, p);
+}
+let sonstLauf = null;
+/** Die übrigen Anbieter nachladen (einmal) */
+export function ladeSonst() {
+  return (sonstLauf ??= (async () => {
+    const r = await fetch("daten/sonst.json");
+    if (!r.ok) throw new Error(`Daten nicht ladbar (${r.status})`);
+    const d = await r.json();
+    for (const [la, lo, kw, n, hpc, s, o, von, ab = ""] of d.l) {
+      const p = { art: "sonst", typ: "lader", la, lo, kw, n, hpc, s, o: d.orte[o], ab, von: d.anbieter[von] };
+      merke(p); orte.lader.push(p);
+    }
+    paare(); orte.sonstDa = true;
+  })().catch((e) => { sonstLauf = null; throw e; }));
 }
 
 // Einmal alle Paare bis 1 km bilden; Filterwechsel müssen dann nur noch auswählen

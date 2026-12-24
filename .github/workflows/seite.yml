@@ -22,8 +22,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Öffnungszeiten-Test
-        run: node --test test/zeiten.test.mjs
+      - name: Tests (Öffnungszeiten, Belegung)
+        run: node --test test/*.test.mjs
       # Letzten Stand beider Quellen holen: Fällt eine aus, bleibt ihr alter Stand auf der Seite
       - name: Letzten Datenstand von der Seite holen
         run: |
@@ -39,6 +39,7 @@ jobs:
           sed -i 's/^const VERSION = .*/const VERSION = "${{ github.run_id }}-${{ github.run_attempt }}";/' web/sw.js
           grep '^const VERSION = "[0-9]' web/sw.js
           test -s web/daten/karte.json
+          test -s web/daten/sonst.json
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

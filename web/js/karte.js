@@ -1,5 +1,6 @@
 // Karte (MapLibre): Grundkarte, Schilder-Symbole, Ebenen
-import { MARKEN, passendeLader } from "./daten.js";
+import { MARKEN, passendeLader, anbieter } from "./daten.js";
+import { belegung, belegungText } from "./belegung.js";
 
 const DE = [[5.6, 47.1], [15.3, 55.1]];
 const STIL = "https://tiles.openfreemap.org/styles/positron";
@@ -56,15 +57,16 @@ const ZEICHNER = {
     if (t) { x.font = f; x.fillStyle = TINTE; x.fillText(t, 30 + pb / 2, 21); } else blitz(x, 30 + pb / 2, 16, 14, TINTE);
     return x;
   },
-  // einzelne Ladesäule: gelbe Tafel mit Anbieter und Leistung
-  l([art, kw, unten]) {
-    const f = `700 13px ${FONT}`, f2 = `600 11px ${FONT}`, t = kw > 0 ? `${kw}` : "?", n = MARKEN[art].name.replace(" pulse", "");
-    const b1 = breite(n, f2), b2 = breite(t, f), b = b1 + b2 + 28, h = 24, x = leinwand(b + 4, h + 9);
+  // einzelne Ladesäule: gelbe Tafel mit Anbieter und Leistung, dahinter grün/rot die freien Plätze
+  l([kw, n, unten, frei]) {
+    const f = `700 13px ${FONT}`, f2 = `600 11px ${FONT}`, t = kw > 0 ? `${kw}` : "?", f3 = `700 12px ${FONT}`;
+    const b1 = breite(n, f2), b2 = breite(t, f), b3 = frei ? breite(frei, f3) + 11 : 0, b = b1 + b2 + 28 + b3, h = 24, x = leinwand(b + 4, h + 9);
     x.translate(2, unten ? 7 : 1);
     if (unten) { x.beginPath(); x.moveTo(b / 2 - 5, 1); x.lineTo(b / 2, -6); x.lineTo(b / 2 + 5, 1); x.closePath(); x.fillStyle = TINTE; x.fill(); } else spitze(x, b / 2, h - 1, TINTE);
     kasten(x, 0, 0, b, h, 5, TINTE); kasten(x, 1.5, 1.5, b - 3, h - 3, 3.5, GELB);
     blitz(x, 10.5, 12, 13, TINTE);
     x.fillStyle = TINTE; x.textAlign = "left"; x.font = f; x.fillText(t, 18, 16.5); x.font = f2; x.fillText(n, 22 + b2, 16);
+    if (frei) { kasten(x, b - b3 - 1.5, 1.5, b3, h - 3, [0, 3.5, 3.5, 0], frei.startsWith("0/") ? "#b52217" : "#0b7337"); x.fillStyle = "#fff"; x.font = f3; x.textAlign = "center"; x.fillText(frei, b - 1.5 - b3 / 2, 16); }
     return x;
   },
   // einzelnes Restaurant
@@ -160,14 +162,17 @@ function ortsEbenen() {
   const einzeln = ["!", ["has", "point_count"]];
   // auf einer Route stehen Stopps dicht: blaue Punkte zeigen alle, Schilder nur, soweit Platz ist (stärkste zuerst)
   map.addLayer({ id: "punkte", type: "circle", source: "orte", filter: einzeln, layout: { visibility: routenModus ? "visible" : "none" }, paint: { "circle-radius": 5, "circle-color": BLAU, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
-  map.addLayer({ id: "nah", type: "symbol", source: "nah", layout: { "icon-image": ["get", "bild"], "icon-anchor": ["get", "anker"], "icon-allow-overlap": true } });
   map.addLayer({ id: "meter", type: "symbol", source: "verbindung", minzoom: 13, layout: { "symbol-placement": "line-center", "icon-image": ["get", "bild"], "icon-rotation-alignment": "viewport", "icon-allow-overlap": false } });
+  map.addLayer({ id: "nah", type: "symbol", source: "nah", layout: { "icon-image": ["get", "bild"], "icon-anchor": ["get", "anker"], "icon-allow-overlap": true } });
   map.addLayer({ id: "schilder", type: "symbol", source: "orte", filter: einzeln, layout: { "icon-image": ["get", "bild"], "icon-anchor": "bottom", "icon-allow-overlap": !routenModus, "icon-padding": 1, "symbol-sort-key": routenModus ? ["-", 0, ["get", "kw"]] : ["get", "kw"] } });
   map.addLayer({ id: "gruppen", type: "symbol", source: "orte", filter: ["has", "point_count"], layout: { "icon-image": ["concat", "c|", ["to-string", ["get", "point_count"]]], "icon-allow-overlap": true, "icon-ignore-placement": true } });
 }
 
 const setze = (id, d) => { daten[id] = d; if (bereit) map.getSource(id)?.setData(d); };
-const bild = (s, an) => (s.p.typ === "lader" ? `l|${s.p.art}|${s.p.kw}` : filter.modus === "alle" && !s.lader.length ? `r|${s.p.art}` : `s|${s.p.art}|${s.kw}|${an ? 1 : 0}`);
+const kurz = (n) => { n = n.replace(" pulse", "").replace(/\|/g, " "); return n.length > 20 ? n.slice(0, 19).trimEnd() + "…" : n; };
+/** Bildname einer Säule; mitStand hängt „frei/gesamt“ an, sofern aktuell gemeldet */
+const saeule = (l, unten = false, mitStand = false) => { const t = mitStand && belegungText([belegung(l)]); return `l|${l.kw}|${kurz(anbieter(l))}|${unten ? "u" : ""}|${t ? `${t.frei}/${t.gesamt}` : ""}`; };
+const bild = (s, an) => (s.p.typ === "lader" ? saeule(s.p) : filter.modus === "alle" && !s.lader.length ? `r|${s.p.art}` : `s|${s.p.art}|${s.kw}|${an ? 1 : 0}`);
 
 let gebaut = "";
 /** Stopps anzeigen. route = true: ohne Gruppen, als Perlenkette entlang der Strecke */
@@ -206,16 +211,18 @@ function nahbereich() {
   }
   setze("umkreis", { type: "FeatureCollection", features: stopps.map((s) => kreis(s.p, filter.m)) });
   setze("verbindung", { type: "FeatureCollection", features: linien });
-  setze("nah", { type: "FeatureCollection", features: filter.modus === "alle" ? [] : [...lader.values()].map(({ l, unten }) => punkt(l, { id: l.id, bild: `l|${l.art}|${l.kw}${unten ? "|u" : ""}`, anker: unten ? "top" : "bottom" })) });
+  setze("nah", { type: "FeatureCollection", features: filter.modus === "alle" ? [] : [...lader.values()].filter(({ l }) => l !== gewaehlt).map(({ l, unten }) => punkt(l, { id: l.id, bild: saeule(l, unten, !routenModus), anker: unten ? "top" : "bottom" })) });
 }
 
+/** Nach einer Abfrage die Schilder der sichtbaren Säulen erneuern */
+export function belegungNeu() { if (!bereit) return; nahbereich(); auswahlEbene(); }
 function auswahlEbene() {
   if (map.getLayer("auswahl")) map.removeLayer("auswahl");
   if (map.getSource("auswahl")) map.removeSource("auswahl");
   if (!gewaehlt) return;
   const l = gewaehlt.typ === "essen" ? passendeLader(gewaehlt, filter) : [];
   const kw = l.reduce((x, y) => Math.max(x, y.l.kw), 0);
-  map.addSource("auswahl", { type: "geojson", data: punkt(gewaehlt, { bild: gewaehlt.typ === "lader" ? `l|${gewaehlt.art}|${gewaehlt.kw}` : `s|${gewaehlt.art}|${kw}|1` }) });
+  map.addSource("auswahl", { type: "geojson", data: punkt(gewaehlt, { bild: gewaehlt.typ === "lader" ? saeule(gewaehlt, false, true) : `s|${gewaehlt.art}|${kw}|1` }) });
   map.addLayer({ id: "auswahl", type: "symbol", source: "auswahl", layout: { "icon-image": ["get", "bild"], "icon-anchor": "bottom", "icon-allow-overlap": true, "icon-ignore-placement": true, "icon-size": 1.25 } });
 }
 export function waehle(p, hin = true) {

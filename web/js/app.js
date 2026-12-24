@@ -1,7 +1,8 @@
 // Essen & Laden – Bedienung
-import { MARKEN, ESSEN, LADER, STUFEN, orte, lade, auswahl, passendeLader, finde, meter } from "./daten.js";
+import { MARKEN, ESSEN, LADER, STUFEN, orte, lade, ladeSonst, anbieter, auswahl, passendeLader, finde, meter } from "./daten.js";
 import { statusText, woche, status } from "./zeiten.js";
 import { sucheOrt, route as holeRoute, strecke, umweg } from "./dienste.js";
+import { belegung, belegungText, holeBelegung } from "./belegung.js";
 import * as karte from "./karte.js";
 
 const $ = (id) => document.getElementById(id);
@@ -35,7 +36,7 @@ let pause = 0, korridor = merke.lies("korridor", 2000);
 let gemerkt = merke.lies("gemerkt", []);
 
 const bezug = () => ziel || ich;
-const titel = (p) => MARKEN[p.art].name;
+const titel = anbieter;
 
 // ── Bausteine ───────────────────────────────────────────────────────────────
 const marke = (art) => (MARKEN[art].typ === "essen" ? `<span class="marke" data-art="${art}" aria-hidden="true">${MARKEN[art].kurz}</span>` : `<span class="marke strom" aria-hidden="true">${icon("blitz")}</span>`);
@@ -43,13 +44,60 @@ const tafel = (kw) => (kw ? `<span class="kw">${kw}<small> kW</small></span>` : 
 const zustand = (p, wann) => { const s = statusText(p.h, wann); return `<span class="status ${s.art}">${esc(s.text)}</span>`; };
 const wannDa = (s) => (fahrt && s.bei != null ? new Date(+fahrt.start + s.bei * fahrt.sekunden * 1000) : new Date());
 
+// ── Live-Belegung ───────────────────────────────────────────────────────────
+// Jede Anzeige trägt die Kennungen ihrer Säulen (data-live) und wird nach einer Abfrage an Ort und Stelle erneuert
+let liveFehler = false, liveUm = null;
+function liveHtml(ids, knapp) {
+  const lader = ids.map((id) => orte.nachId.get(id)).filter(Boolean), st = lader.map(belegung);
+  const t = belegungText(st, knapp ? 0 : lader.reduce((n, l) => n + (l.n || 0), 0));
+  if (t) return `<span class="status ${t.art}">${t.text}</span>${t.rest && !knapp ? ` <small>${t.rest}</small>` : ""}`;
+  if (knapp) return "";
+  const still = (x) => `<span class="status unbekannt">${x}</span>`;
+  if (st.some((x) => x === undefined)) return still(liveFehler ? "Belegung gerade nicht abrufbar" : "Belegung wird abgefragt …");
+  return still(st.some(Boolean) ? "Keine aktuelle Belegung gemeldet" : "Meldet keine Belegung");
+}
+const live = (lader, knapp = false) => { const ids = lader.map((l) => l.id); return `<span class="live" data-live="${esc(ids.join(" "))}"${knapp ? " data-knapp" : ""}>${liveHtml(ids, knapp)}</span>`; };
+const liveQuelle = () => (liveUm ? `Belegung von ${uhr(liveUm)} Uhr, Daten: <a href="https://mobidata-bw.de" target="_blank" rel="noopener">MobiData BW</a>` : "");
+async function frageLive(lader, eilig = true) {
+  if (!lader.length) return;
+  try { if (!navigator.onLine) throw new Error("offline"); await holeBelegung(lader, eilig); liveFehler = false; liveUm = new Date(); }
+  catch { liveFehler ||= eilig; }
+  document.querySelectorAll("[data-live]").forEach((e) => { const neu = liveHtml(e.dataset.live.split(" "), "knapp" in e.dataset); if (e.innerHTML !== neu) e.innerHTML = neu; });
+  if ($("live-quelle")) $("live-quelle").innerHTML = liveQuelle();
+  try { karte.belegungNeu(); } catch { /* ohne Karte */ }
+}
+const blattLader = () => (offenerOrt.typ === "lader" ? [offenerOrt] : (passendeLader(offenerOrt, f).length ? passendeLader(offenerOrt, f) : offenerOrt.nah.slice(0, 4)).slice(0, alleSaeulen ? 60 : 6).map((x) => x.l));
+// Nah herangezoomt: die Stopps um die Kartenmitte gleich mit abfragen (nicht auf einer Route, dort zählt erst die Ankunft)
+let liveUhr;
+function liveUmgebung() {
+  clearTimeout(liveUhr);
+  liveUhr = setTimeout(() => {
+    const m = karteMitte();
+    if (!m || m.z < 12 || fahrt || document.hidden || !geladen) return;
+    const drin = karte.imBild();
+    frageLive([...new Set(stopps.filter((s) => drin(s.p)).map((s) => ({ s, d: meter(m, s.p) })).sort((a, b) => a.d - b.d).slice(0, 8).flatMap(({ s }) => (s.p.typ === "lader" ? [s.p] : s.lader.map((x) => x.l))))], false);
+  }, 700);
+}
+function erneuereLive() { if (document.hidden || !geladen) return; if (offenerOrt) frageLive(blattLader()); liveUmgebung(); }
+
+// ── Übrige Anbieter: eigene, größere Datei, erst wenn jemand sie sehen will ──
+let sonstLaeuft = false;
+async function holeSonst() {
+  if (orte.sonstDa) return true;
+  sonstLaeuft = true; zeichneFilter();
+  try { await ladeSonst(); return true; }
+  catch (e) { console.error(e); f.marken.delete("sonst"); melde(navigator.onLine ? "Die sonstigen Säulen konnten nicht geladen werden" : "Für die sonstigen Säulen brauchst du einmal Netz"); return false; }
+  finally { sonstLaeuft = false; rechne(); liveUmgebung(); }
+}
+
 function eintrag(s, opt = {}) {
   const { p } = s, b = bezug(), essen = p.typ === "essen";
   const ab = p.ab || s.lader?.find((x) => x.l.ab)?.l.ab;
-  const anbieter = essen ? [...new Set(s.lader.map(({ l }) => MARKEN[l.art].name))].join(", ") : "";
+  const von = essen ? [...new Set(s.lader.map(({ l }) => titel(l)))] : [], wer = von.slice(0, 3).join(", ") + (von.length > 3 ? ` und ${von.length - 3} weitere` : "");
+  const frei = fahrt ? "" : essen ? (s.lader.length ? live(s.lader.map((x) => x.l), true) : "") : live([p], true);
   return `<li><button class="eintrag${offenerOrt === p ? " an" : ""}" data-id="${esc(p.id)}">${marke(p.art)}<span class="mitte">
     <span class="name">${esc(titel(p))} <span class="wo">${esc(p.z || p.stadt)}</span>${ab ? `<span class="bab" title="Autobahn">${esc(ab.replace("A ", ""))}</span>` : ""}</span>
-    ${essen ? (s.lader.length ? `<span class="strom-zeile">${tafel(s.kw)} ${esc(anbieter)}, ${s.lader[0].m} m</span>` : "") : `<span class="strom-zeile">${tafel(p.kw)} ${p.n ? `${p.n} Ladepunkte` : ""}</span>`}
+    ${essen ? (s.lader.length ? `<span class="strom-zeile">${tafel(s.kw)} ${esc(wer)}, ${s.lader[0].m} m ${frei}</span>` : "") : `<span class="strom-zeile">${tafel(p.kw)} ${p.n ? `${p.n} Ladepunkte` : ""} ${frei}</span>`}
     ${essen ? zustand(p, wannDa(s)) : `<span class="leise">${esc(p.s)}</span>`}</span>
     ${opt.rechts ?? (b ? `<span class="entf">${mText(meter(b, p))}</span>` : "")}</button></li>`;
 }
@@ -118,7 +166,7 @@ function segmente(el, werte, wert, wahl) {
 }
 function filterZahl() {
   const fehlt = (g) => (g.some((k) => !f.marken.has(k)) ? 1 : 0);
-  return fehlt(ESSEN) + fehlt(LADER) + (f.kw ? 1 : 0) + (f.offen ? 1 : 0) + (f.drive ? 1 : 0) + (f.modus !== GRUND.modus ? 1 : 0) + (f.m !== GRUND.m && f.modus === "kombi" ? 1 : 0);
+  return fehlt(ESSEN) + (fehlt(LADER) || f.marken.has("sonst") ? 1 : 0) + (f.kw ? 1 : 0) + (f.offen ? 1 : 0) + (f.drive ? 1 : 0) + (f.modus !== GRUND.modus ? 1 : 0) + (f.m !== GRUND.m && f.modus === "kombi" ? 1 : 0);
 }
 function zeichneFilter() {
   const fokus = document.activeElement?.closest?.("#filter button[data-w], #filter button[data-marke]");
@@ -129,9 +177,9 @@ function zeichneFilter() {
   const i = STUFEN.indexOf(f.m);
   $("m-regler").value = i; $("m-regler").setAttribute("aria-valuetext", mText(f.m)); $("m-regler").style.setProperty("--voll", `${i * 20}%`);
   $("m-wert").textContent = mText(f.m);
-  const anzahl = (art) => orte[MARKEN[art].typ].reduce((n, p) => n + (p.art === art), 0);
-  for (const [el, arten] of [["f-essen", ESSEN], ["f-lader", LADER]])
-    $(el).innerHTML = arten.map((k) => `<button type="button" class="kachel" data-marke="${k}" aria-pressed="${f.marken.has(k)}">${marke(k)}<span><b>${MARKEN[k].name}</b><small>${geladen ? zahl(anzahl(k)) : "…"}</small></span></button>`).join("");
+  const anzahl = (art) => art === "sonst" ? orte.sonst : orte[MARKEN[art].typ].reduce((n, p) => n + (p.art === art), 0);
+  for (const [el, arten] of [["f-essen", ESSEN], ["f-lader", orte.sonst ? [...LADER, "sonst"] : LADER]])
+    $(el).innerHTML = arten.map((k) => `<button type="button" class="kachel" data-marke="${k}" aria-pressed="${f.marken.has(k)}">${marke(k)}<span><b>${MARKEN[k].name}</b><small>${k === "sonst" && sonstLaeuft ? "wird geladen …" : geladen ? zahl(anzahl(k)) : "…"}</small></span></button>`).join("");
   $("f-offen").checked = f.offen; $("f-drive").checked = f.drive;
   const n = filterZahl();
   $("filter-zahl").hidden = !n; $("filter-zahl").textContent = n;
@@ -163,7 +211,7 @@ const NAVI = {
 };
 let naviApp = merke.lies("navi", "");
 if (!NAVI[naviApp]) naviApp = Object.keys(NAVI)[0];
-let naviZiel = "lader", anfahrt = null; // Ziel im Blatt: Säule oder Restaurant; Strecke vom eigenen Standort
+let alleSaeulen = false, naviZiel = "lader", anfahrt = null; // Ziel im Blatt: Säule oder Restaurant; Strecke vom eigenen Standort
 const naviLink = (k, p, klasse, text = NAVI[k].name) => `<a class="${klasse}" data-navi="${k}" href="${esc(NAVI[k].url(p))}" target="_blank" rel="noopener">${text}</a>`;
 const naviPfeil = (p) => `<a class="hin" data-navi="${naviApp}" href="${esc(NAVI[naviApp].url(p))}" target="_blank" rel="noopener" aria-label="Navigation zu ${esc(titel(p))} mit ${NAVI[naviApp].name}">${icon("ort")}</a>`;
 const mitStopp = (p) => `https://www.google.com/maps/dir/?api=1&origin=${fahrt.von.la},${fahrt.von.lo}&destination=${fahrt.nach.la},${fahrt.nach.lo}&waypoints=${p.la},${p.lo}&travelmode=driving`;
@@ -172,11 +220,12 @@ const istGemerkt = (p) => gemerkt.some((g) => finde(g.id) === p);
 function oeffne(p, hin = true) {
   if (!p) return;
   if (!$("filter").hidden) filterOffen(false);
-  if (offenerOrt !== p) { naviZiel = "lader"; anfahrtWeg(); }
+  if (offenerOrt !== p) { naviZiel = "lader"; alleSaeulen = false; anfahrtWeg(); }
   offenerOrt = p;
   if (handy() && tab !== "karte") wechsle("karte");
   zeichneBlatt();
   karte.waehle(p, hin);
+  frageLive(blattLader());
   document.querySelectorAll(".eintrag").forEach((e) => e.classList.toggle("an", e.dataset.id === p.id));
   $("blatt").scrollTop = 0;
   $("blatt-titel").focus({ preventScroll: true });
@@ -197,7 +246,7 @@ function zeichneBlatt() {
   const wann = s ? wannDa(s) : new Date(), b = bezug();
   let lader = essen ? passendeLader(p, f) : [];
   const andere = essen && !lader.length ? p.nah.slice(0, 4) : []; // z. B. gemerkter Ort, der nicht zum Filter passt
-  const laderZeile = ({ l, m }) => `<li><button class="saeule" data-id="${esc(l.id)}">${tafel(l.kw)}<span class="mitte"><b>${MARKEN[l.art].name}</b><small>${[l.n ? `${l.n} Ladepunkte${l.hpc && l.hpc < l.n ? `, ${l.hpc} ab 150 kW` : ""}` : "", `${m} m, etwa ${gehzeit(m)} min zu Fuß`].filter(Boolean).join(" · ")}</small></span></button>${naviPfeil(l)}</li>`;
+  const laderZeile = ({ l, m }) => `<li><button class="saeule" data-id="${esc(l.id)}">${tafel(l.kw)}<span class="mitte"><b>${esc(titel(l))}</b>${live([l])}<small>${[l.n ? `${l.n} Ladepunkte${l.hpc && l.hpc < l.n ? `, ${l.hpc} ab 150 kW` : ""}` : "", `${m} m, etwa ${gehzeit(m)} min zu Fuß`].filter(Boolean).join(" · ")}</small></span></button>${naviPfeil(l)}</li>`;
   const nebenan = !essen ? orte.essen.flatMap((r) => r.nah.filter((x) => x.l === p).map((x) => ({ r, m: x.m }))).sort((x, y) => x.m - y.m).slice(0, 4) : [];
   const bester = lader.length ? lader.reduce((x, y) => (y.l.kw > x.l.kw ? y : x)).l : null;
   const z = essen && statusText(p.h, wann), plan = essen && woche(p.h, wann);
@@ -212,16 +261,18 @@ function zeichneBlatt() {
       ${s ? `<p class="unterwegs"><b>km ${zahl(Math.round(s.bei * fahrt.meter / 1000))}, Ankunft gegen ${uhr(wann)}</b><span id="umweg">Umweg wird berechnet …</span></p>` : ""}
       <p class="eckdaten">${essen ? `<span class="status ${z.art}">${esc(z.text)}${s && z.art !== "unbekannt" ? " (bei Ankunft)" : ""}</span>` : `${tafel(p.kw)} <span>${p.n ? `${p.n} Ladepunkte${p.hpc && p.hpc < p.n ? `, ${p.hpc} ab 150 kW` : ""}` : "Zahl der Ladepunkte unbekannt"}</span>`}
         ${p.drive ? "<span>Drive-in</span>" : ""}${p.rolli ? "<span>Rollstuhlgerecht</span>" : ""}${b ? `<span>${mText(meter(b, p))} Luftlinie</span>` : ""}</p>
+      ${essen ? "" : `<p class="belegung">${live([p])}</p>`}
       ${z && z.hinweis ? `<p class="hinweis">${esc(z.hinweis)}</p>` : ""}
       <div class="taten">
-        ${bester ? `<div class="segmente" role="group" aria-label="Ziel der Navigation">${[["lader", `Zur Säule (${MARKEN[bester.art].name})`], ["essen", "Zum Restaurant"]].map(([k, t]) => `<button type="button" data-ziel="${k}" aria-pressed="${naviZiel === k}">${t}</button>`).join("")}</div>` : ""}
+        ${bester ? `<div class="segmente" role="group" aria-label="Ziel der Navigation">${[["lader", `Zur Säule${titel(bester).length < 15 ? ` (${esc(titel(bester))})` : ""}`], ["essen", "Zum Restaurant"]].map(([k, t]) => `<button type="button" data-ziel="${k}" aria-pressed="${naviZiel === k}">${t}</button>`).join("")}</div>` : ""}
         ${Object.keys(NAVI).sort((x, y) => (y === naviApp) - (x === naviApp)).map((k) => naviLink(k, zielOrt, `knopf${k === naviApp && !s ? " haupt" : ""}`)).join("")}
         ${s ? `<a class="knopf haupt" href="${esc(mitStopp(zielOrt))}" target="_blank" rel="noopener">Ganze Route mit Stopp (Google)</a>` : `<button class="knopf" data-tu="anfahrt" id="anfahrt">${anfahrtText(zielOrt)}</button>`}
         <button class="knopf nur-i${istGemerkt(p) ? " an" : ""}" data-tu="merken" aria-pressed="${istGemerkt(p)}" aria-label="Merken">${icon("stern")}</button>
         <button class="knopf nur-i" data-tu="teilen" aria-label="Teilen">${icon("teilen")}</button>
       </div>
-      ${lader.length ? `<h3>Laden in Laufnähe</h3><ul class="saeulen">${lader.slice(0, 6).map(laderZeile).join("")}</ul>` : ""}
+      ${lader.length ? `<h3>Laden in Laufnähe</h3><ul class="saeulen">${lader.slice(0, alleSaeulen ? 60 : 6).map(laderZeile).join("")}</ul>${lader.length > 6 && !alleSaeulen ? `<button class="knopf" data-tu="alle">Alle ${lader.length} Standorte zeigen</button>` : ""}` : ""}
       ${essen && !lader.length ? `<h3>${andere.length ? "Laden in der Nähe, außerhalb deiner Filter" : "Laden"}</h3>${andere.length ? `<ul class="saeulen">${andere.map(laderZeile).join("")}</ul>` : `<p class="leise">Im Umkreis von 1 km ist keine Säule dieser Anbieter bekannt.</p>`}` : ""}
+      <p class="leise">${s ? "Die Belegung gilt für jetzt, nicht für deine Ankunft. " : ""}<span id="live-quelle">${liveQuelle()}</span></p>
       ${nebenan.length ? `<h3>Essen in Laufnähe</h3><ul class="saeulen">${nebenan.map(({ r, m }) => `<li><button class="saeule" data-id="${esc(r.id)}">${marke(r.art)}<span class="mitte"><b>${esc(titel(r))}</b><small>${m} m, etwa ${gehzeit(m)} min zu Fuß</small>${zustand(r, new Date())}</span></button>${naviPfeil(r)}</li>`).join("")}</ul>` : ""}
       ${plan ? `<h3>Öffnungszeiten</h3><table class="zeiten"><tbody>${plan.map((t) => `<tr${t.heute ? ' class="heute"' : ""}><th scope="row">${t.tage}</th><td>${t.zeiten}</td></tr>`).join("")}</tbody></table>` : essen && p.h ? `<h3>Öffnungszeiten</h3><p>${esc(p.h)}</p>` : ""}
       ${p.nurOsm ? `<p class="hinweis">Diese Säule steht nur in OpenStreetMap, nicht im amtlichen Register. Sie könnte abgebaut sein.</p>` : ""}
@@ -263,7 +314,9 @@ function merken(p) {
 function zeichneGemerkt() {
   const da = gemerkt.map((g) => ({ g, p: finde(g.id) }));
   $("gemerkt-unter").textContent = da.length ? "Nur in diesem Browser gespeichert" : "";
+  if (tab === "gemerkt" && !orte.sonstDa && !sonstLaeuft && da.some(({ g, p }) => !p && g.id.startsWith("sonst:"))) holeSonst().then((ok) => ok && zeichneGemerkt());
   $("gemerkt").innerHTML = da.length ? da.map(({ g, p }) => {
+    if (!p && !orte.sonstDa && g.id.startsWith("sonst:")) return `<li class="fort"><span>${esc(g.name)} ${esc(g.ort)}<small>${sonstLaeuft ? "Wird geladen …" : "Gerade nicht geladen"}</small></span></li>`;
     if (!p) return `<li class="fort"><span>${esc(g.name)} ${esc(g.ort)}<small>Steht nicht mehr in den Daten</small></span><button class="knopf klein" data-weg="${esc(g.id)}">Entfernen</button></li>`;
     const lader = p.typ === "essen" ? passendeLader(p, f) : [];
     return eintrag({ p, lader, kw: lader.reduce((x, { l }) => Math.max(x, l.kw), 0) });
@@ -440,6 +493,7 @@ function verdrahte() {
   for (const id of ["f-essen", "f-lader"]) $(id).addEventListener("click", (e) => {
     const k = e.target.closest("[data-marke]")?.dataset.marke; if (!k) return;
     f.marken.has(k) ? f.marken.delete(k) : f.marken.add(k); setze({});
+    if (k === "sonst" && f.marken.has(k)) holeSonst(); else liveUmgebung();
   });
   document.querySelector(".schnell").addEventListener("click", (e) => {
     const k = e.target.dataset.schnell; if (!k) return;
@@ -460,7 +514,7 @@ function verdrahte() {
     if (b.dataset.navi) { naviApp = b.dataset.navi; merke.schreib("navi", naviApp); setTimeout(() => offenerOrt && zeichneBlatt(), 300); } // Lieblings-App steht künftig vorn
     else if (b.dataset.ziel) { naviZiel = b.dataset.ziel; anfahrtWeg(); zeichneBlatt(); document.querySelector(`#blatt [data-ziel="${naviZiel}"]`)?.focus({ preventScroll: true }); }
     else if (b.dataset.id) oeffne(finde(b.dataset.id));
-    else ({ zu: schliesse, merken: () => merken(offenerOrt), teilen: () => teilen(offenerOrt), anfahrt: zeigeAnfahrt })[b.dataset.tu]();
+    else ({ zu: schliesse, merken: () => merken(offenerOrt), teilen: () => teilen(offenerOrt), anfahrt: zeigeAnfahrt, alle: () => { alleSaeulen = true; zeichneBlatt(); frageLive(blattLader()); document.querySelectorAll("#blatt .saeule")[6]?.focus({ preventScroll: true }); } })[b.dataset.tu]();
   });
   wischen();
   document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || $("info").open) return; if (!$("filter").hidden) filterOffen(false); else schliesse(); });
@@ -480,7 +534,8 @@ function verdrahte() {
   dunkelSys.addEventListener("change", () => themaWahl() === "auto" && setzeThema("auto"));
   addEventListener("heim:modus", () => { wechsle(handy() ? "karte" : tab); karte.groesse(); });
   // Öffnungsstatus aktuell halten
-  setInterval(() => { if (!document.hidden && geladen && !$("liste").contains(document.activeElement)) (f.offen ? rechne : zeichneListe)(); }, 60000);
+  setInterval(() => { if (!document.hidden && geladen && !$("liste").contains(document.activeElement)) (f.offen ? rechne : zeichneListe)(); erneuereLive(); }, 60000);
+  document.addEventListener("visibilitychange", erneuereLive); addEventListener("online", erneuereLive);
 }
 function wischen() {
   const el = $("blatt"); let y0 = null, dy = 0;
@@ -498,7 +553,7 @@ async function los() {
     dunkel: document.documentElement.dataset.thema === "dunkel", blick: an.blick, polster,
     ortGewaehlt: (id) => oeffne(finde(id), false),
     leer: () => (handy() ? schliesse(false) : schliesse()),
-    bewegt: () => { gezeigt = 40; if (tab === "liste") zeichneListe(); adresse(); },
+    bewegt: () => { gezeigt = 40; if (tab === "liste") zeichneListe(); adresse(); liveUmgebung(); },
   }).catch((e) => { kartenFehler = true; console.error(e); $("karte").innerHTML = `<p class="kein-webgl"><b>Die Karte kann hier nicht gezeichnet werden.</b>Dein Browser stellt kein WebGL bereit. Liste, Suche und Route funktionieren trotzdem.</p>`; });
   try { await lade(); } catch (e) {
     console.error(e);
@@ -509,7 +564,8 @@ async function los() {
   const tag = (d) => new Date(d).toLocaleDateString("de-DE");
   $("stand").textContent = `Stand: OpenStreetMap ${tag(orte.stand.osm)}, Ladesäulenregister ${tag(orte.stand.register)}.`;
   await kartenStart;
-  rechne(); zeichneGemerkt();
+  if (f.marken.has("sonst") || an.stopp?.startsWith("sonst:")) await holeSonst(); else rechne();
+  zeichneGemerkt(); liveUmgebung();
   if (an.route) { [gewaehlt.von, gewaehlt.nach] = an.route; $("von").value = an.route[0].name; $("nach").value = an.route[1].name; await plane(!an.blick); }
   const p = an.stopp && finde(an.stopp);
   if (p) oeffne(p, !an.blick);

@@ -8,6 +8,8 @@ Karte für Elektroautos in Deutschland: McDonald's, Burger King und KFC mit Schn
 
 ## Was sie kann
 - **Stopps finden:** Restaurants, bei denen eine Säule von EnBW, Aral pulse, Tesla, Ionity oder E.ON höchstens 50 m bis 1 km entfernt ist. Alternativ alle Orte einzeln.
+- **Live-Belegung:** „5 von 8 frei“ im Stopp, in der Liste und nah herangezoomt auf der Karte, soweit der Betreiber es meldet.
+- **Sonstige Säulen:** rund 58.000 Standorte aller übrigen Anbieter, im Filter zuschaltbar (anfangs aus).
 - **Route planen:** Start und Ziel eingeben, die Stopps entlang der Strecke erscheinen in Fahrtrichtung mit Kilometer, Ankunftszeit und Umweg. „Pause nach etwa 2 h“ grenzt sie ein.
 - **Filtern:** jetzt geöffnet (auf der Route: bei Ankunft), Ladeleistung, Drive-in, Marken.
 - **Details:** Öffnungszeiten, Leistung und Zahl der Ladepunkte, Fußweg, Fahrzeit vom eigenen Standort.
@@ -20,10 +22,11 @@ Statische Seite ohne Build-Schritt, ohne Server, ohne Cookies.
 
 | Datei | Aufgabe |
 | --- | --- |
-| `abruf.py` | holt die Daten und baut `web/daten/karte.json` (nur Python-Standardbibliothek) |
+| `abruf.py` | holt die Daten und baut `web/daten/karte.json` und `sonst.json` (nur Python-Standardbibliothek) |
 | `web/js/daten.js` | Standorte, Filter, Paare aus Restaurant und Säule |
 | `web/js/zeiten.js` | liest Öffnungszeiten im OSM-Format |
 | `web/js/dienste.js` | Ortssuche und Routen |
+| `web/js/belegung.js` | Live-Belegung holen und den Säulen zuordnen |
 | `web/js/karte.js` | MapLibre-Karte, gezeichnete Schilder |
 | `web/js/app.js` | Bedienung |
 | `web/sw.js` | Offline-Betrieb |
@@ -34,7 +37,7 @@ Eine GitHub Action holt die Daten jeden Sonntag neu und veröffentlicht die Seit
 python3 abruf.py              # alles neu holen
 python3 abruf.py --sparsam    # nur, was fehlt oder älter als 8 Tage ist
 python3 -m http.server -d web 8000
-node --test test/zeiten.test.mjs
+node --test test/*.test.mjs
 ```
 Standort und Offline-Betrieb brauchen https (Standort auch `localhost`).
 
@@ -42,10 +45,12 @@ Standort und Offline-Betrieb brauchen https (Standort auch `localhost`).
 Filter, Merkliste und letzte Suchen liegen nur im Browser. Das Gerät spricht mit diesen Diensten:
 - **OpenFreeMap:** Kartenbilder (bei Ausfall openstreetmap.org)
 - **Photon (komoot):** Suchtext und ungefähre Kartenmitte, sobald du einen Ort suchst
+- **MobiData BW:** Koordinaten des geöffneten Stopps und, nah herangezoomt, der Stopps im Bild, um die Belegung abzufragen
 - **OSRM von FOSSGIS**, bei Ausfall project-osrm.org: Start, Ziel und geöffnete Stopps, sobald du eine Route planst oder die Fahrzeit abfragst. Das gilt auch für den eigenen Standort, wenn du ihn als Start wählst.
 
 ## Daten & Lizenzen
 - Restaurants, Öffnungszeiten, Kartendaten: © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/)
 - Ladesäulen: [Ladesäulenregister der Bundesnetzagentur](https://www.bundesnetzagentur.de/ladesaeulenregister), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), mit OpenStreetMap zusammengeführt. Säulen, die nur in OpenStreetMap stehen, sind gekennzeichnet.
+- Belegung: [MobiData BW](https://mobidata-bw.de), Open Charge Point Database. Enthält Daten von Eco-Movement und EnBW ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de)) sowie weiterer Betreiber (CC0), hier den Standorten des Registers zugeordnet und zusammengezählt.
 - [MapLibre GL JS](https://maplibre.org) (BSD-3), Schrift [Barlow](https://github.com/jpt/barlow) (OFL 1.1); Lizenztexte liegen bei den Dateien.
 - Markennamen gehören ihren Inhabern. Privates Projekt ohne Verbindung zu den Unternehmen.

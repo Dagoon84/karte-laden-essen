@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baut die Datendatei der Karte: web/daten/karte.json
+"""Baut die Datendateien der Karte: web/daten/karte.json und sonst.json (alle übrigen Anbieter)
 
 Quellen
   1. OpenStreetMap (Overpass)      – Restaurants mit Öffnungszeiten, Ladesäulen mit genauer Lage
@@ -207,6 +207,15 @@ def autobahn(text):
     return f"A {m[1]}" if m else ""
 
 
+def kurzname(betreiber):
+    """"Lidl Dienstleistung GmbH & Co. KG" → "Lidl" – Rechtsformen und Füllwörter weg, der Rest bleibt lesbar"""
+    n = " ".join(betreiber.split())
+    n = re.sub(r"(?i)\s*\(haftungsbeschränkt\)|\s*&\s*Co\.?\s*(KG|oHG|KGaA)\b.*|\s+(g?GmbH|mbH|AG|SE|KG|KGaA|oHG|OHG|UG|eG|e\.\s?G\.|e\.\s?V\.|e\.\s?K\.|GbR|AöR|Aktiengesellschaft|Limited|Ltd\.?|B\.V\.)(?=\W|$)", "", n)
+    n = re.sub(r"(?i)\s+(Deutschland|Germany|Dienstleistung|Immobilienverwaltungs-SE|Gesellschaft für verteilte Energiesysteme|Charging Solutions Deutschland|Public 1)\b", "", n)
+    n = re.sub(r"(\s+(Versorgungs|Stiftung|Holding))+$", "", n)
+    return n.strip(" ,-&") or betreiber
+
+
 def hole_register():
     melde("Bundesnetzagentur: Ladesäulenregister …")
 
@@ -222,7 +231,7 @@ def hole_register():
     tag = (re.findall(r"\d{4}-\d\d-\d\d", url) or [""])[0]
     zeilen = csv.reader(io.StringIO(lies(url, 300).decode("utf-8-sig", "replace"), newline=""), delimiter=";")
     kopf = next(z for z in zeilen if z and z[0] == "Ladeeinrichtungs-ID")
-    aus, orte = {art: [] for art in LADER}, Counter()
+    aus, orte, sonst = {art: [] for art in LADER}, Counter(), {}
     stecker = [i for i, k in enumerate(kopf) if k.startswith("Nennleistung Stecker")]
     i = {k: kopf.index(k) for k in ("Betreiber", "Status", "Anzahl Ladepunkte", "Straße", "Hausnummer", "Adresszusatz",
                                     "Postleitzahl", "Ort", "Breitengrad", "Längengrad")}
@@ -236,10 +245,11 @@ def hole_register():
         orte[(round(la, 2), round(lo, 2), plz_ort)] += 1
         if z[i["Status"]] != "In Betrieb":
             continue
-        for art, (_, _, betreiber, _) in LADER.items():
+        for art, (_, _, betreiber, _) in [*LADER.items(), (None, ("", "", "", 0))]:
             if re.search(betreiber, z[i["Betreiber"]], re.I):
                 kw = [zahl(z[s]) for s in stecker if s < len(z)]
-                aus[art].append({"la": round(la, 5), "lo": round(lo, 5), "kw": round(max(kw or [0])),
+                liste = aus[art] if art else sonst.setdefault(kurzname(z[i["Betreiber"]]), [])
+                liste.append({"la": round(la, 5), "lo": round(lo, 5), "kw": round(max(kw or [0])),
                                  "n": int(zahl(z[i["Anzahl Ladepunkte"]])), "hpc": sum(k >= 150 for k in kw),
                                  "s": f'{z[i["Straße"]].strip()} {z[i["Hausnummer"]].strip()}'.strip().removesuffix(" 0"), "o": plz_ort,
                                  "ab": autobahn(z[i["Adresszusatz"]] + " " + z[i["Straße"]])})
@@ -248,12 +258,25 @@ def hole_register():
     for art, (*_, mindest) in LADER.items():
         if len(aus[art]) < mindest * 0.7:
             raise RuntimeError(f"{art}: nur {len(aus[art])} Standorte im Register")
+    sonst = {name: gruppiere(liste) for name, liste in sorted(sonst.items())}
+    if sum(map(len, sonst.values())) < 30000:
+        raise RuntimeError("zu wenige sonstige Standorte im Register")
     # je Rasterfeld der häufigste Ort – damit bekommen Restaurants ohne Adresse einen Ortsnamen
     felder = {}
     for (la, lo, name), n in orte.items():
         if n > felder.get((la, lo), (0, ""))[0]:
             felder[(la, lo)] = (n, name)
-    return {"tag": tag, "lader": aus, "orte": [[la, lo, name] for (la, lo), (_, name) in sorted(felder.items())]}
+    return {"tag": tag, "lader": aus, "sonst": verdichte(sonst), "orte": [[la, lo, name] for (la, lo), (_, name) in sorted(felder.items())]}
+
+
+def verdichte(sonst):
+    """Zehntausende Standorte klein halten: Namen und Orte nur einmal, Autobahn nur wo vorhanden.
+    l: [Breite, Länge, kW, Ladepunkte, davon ≥ 150 kW, Straße, Nr. Ort, Nr. Anbieter(, Autobahn)]"""
+    orte, zeilen = {}, []
+    for nr, liste in enumerate(sonst.values()):
+        for p in liste:
+            zeilen.append([p["la"], p["lo"], p["kw"], p["n"], p["hpc"], p["s"], orte.setdefault(p["o"], len(orte)), nr] + ([p["ab"]] if p["ab"] else []))
+    return {"anbieter": list(sonst), "orte": list(orte), "l": sorted(zeilen)}
 
 
 # ── Zusammenführen ──────────────────────────────────────────────────────────
@@ -290,7 +313,8 @@ def baue(osm, register):
             nah = [] if p["o"] else felder.nah(p, 4000)
             essen[art].append([p["la"], p["lo"], p["s"], p["o"] or (nah[0][1]["name"] if nah else ""),
                                p["h"], p["d"] + 2 * p["r"], p["z"]])
-    return {"format": FORMAT, "stand": {"osm": osm["stand"], "register": register["tag"]}, "lader": lader, "essen": essen}
+    return {"format": FORMAT, "stand": {"osm": osm["stand"], "register": register["tag"]}, "lader": lader, "essen": essen,
+            "sonst": len(register.get("sonst", {}).get("l", []))}
 
 
 # ── Ablauf ──────────────────────────────────────────────────────────────────
@@ -301,7 +325,7 @@ def schreibe(pfad, daten):
     tmp.replace(pfad)
 
 
-def quelle(name, holen, sparsam):
+def quelle(name, holen, sparsam, braucht=()):
     pfad = QUELLE / f"{name}.json"
     alt = None
     try:
@@ -311,7 +335,7 @@ def quelle(name, holen, sparsam):
     except (OSError, ValueError):
         pass
     jetzt = datetime.now(timezone.utc)
-    if sparsam and alt and jetzt - datetime.fromisoformat(alt["stand"]) < timedelta(days=8):
+    if sparsam and alt and all(k in alt for k in braucht) and jetzt - datetime.fromisoformat(alt["stand"]) < timedelta(days=8):
         melde(f"{name}: Stand {alt['stand'][:10]} wird weiterverwendet")
         return alt
     try:
@@ -327,10 +351,12 @@ def quelle(name, holen, sparsam):
 
 def main():
     sparsam = "--sparsam" in sys.argv[1:]
-    register = quelle("register", hole_register, sparsam)
+    register = quelle("register", hole_register, sparsam, ["sonst"])
     osm = quelle("osm", hole_osm, sparsam)
     karte = baue(osm, register)
     schreibe(ZIEL / "karte.json", karte)
+    schreibe(ZIEL / "sonst.json", register.get("sonst", {"anbieter": [], "orte": [], "l": []}))
+    melde(f"  {'sonstige':11}{karte['sonst']:6}")
     for gruppe in ("lader", "essen"):
         for art, punkte in karte[gruppe].items():
             melde(f"  {art:11}{len(punkte):6}")

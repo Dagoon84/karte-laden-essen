@@ -38,6 +38,7 @@
     <link rel="modulepreload" href="js/zeiten.js" />
     <link rel="modulepreload" href="js/dienste.js" />
     <link rel="modulepreload" href="js/karte.js" />
+    <link rel="modulepreload" href="js/belegung.js" />
     <script type="module" src="js/app.js"></script>
   </head>
   <body data-tab="karte">
@@ -146,15 +147,17 @@
         <ul class="legende">
           <li><span class="mini-schild"><span class="marke" data-art="mcdonalds">M</span><span class="kw">300</span></span> Restaurant mit Ladesäule, höchste Leistung in kW</li>
           <li><span class="kw gross"><svg class="i"><use href="#i-blitz" /></svg>300 EnBW</span> Ladesäule mit Anbieter</li>
+          <li><span class="mini-frei">5/8</span> Gerade 5 von 8 Ladepunkten frei; rot, wenn nichts frei ist</li>
           <li><span class="mini-zahl">24</span> So viele Stopps liegen hier, tippen zum Hineinzoomen</li>
         </ul>
         <h3>Im Auto</h3>
         <p>CarPlay und Android Auto zeigen keine Webseiten. Öffne den Stopp auf dem Telefon und tippe auf deine Navigations-App: Die Führung erscheint dann auf dem Bildschirm im Auto.</p>
         <h3>Woher die Daten kommen</h3>
         <p id="stand"></p>
-        <p>Restaurants und Öffnungszeiten: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-Mitwirkende</a> (ODbL). Ladesäulen: <a href="https://www.bundesnetzagentur.de/ladesaeulenregister">Ladesäulenregister der Bundesnetzagentur</a> (CC BY 4.0, mit OpenStreetMap zusammengeführt). Ob eine Säule gerade frei ist, weiß die Karte nicht.</p>
+        <p>Restaurants und Öffnungszeiten: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap-Mitwirkende</a> (ODbL). Ladesäulen: <a href="https://www.bundesnetzagentur.de/ladesaeulenregister">Ladesäulenregister der Bundesnetzagentur</a> (CC BY 4.0, mit OpenStreetMap zusammengeführt).</p>
+        <p>Belegung: Meldungen der Betreiber über <a href="https://mobidata-bw.de">MobiData BW</a>, darunter Eco-Movement und EnBW (beide CC BY 4.0), den eigenen Standorten zugeordnet. Nicht jede Säule meldet sich. Kam drei Tage lang nichts, zeigt die Karte keine Belegung an.</p>
         <h3>Was dein Gerät verlässt</h3>
-        <p>Kein Konto, keine Cookies, keine Statistik. Filter, Merkliste und letzte Suchen bleiben in diesem Browser. Kartenbilder kommen von OpenFreeMap. Suchst du einen Ort, geht dein Suchtext mit der ungefähren Kartenmitte an Photon (komoot). Planst du eine Route oder fragst die Fahrzeit ab, gehen Start, Ziel und geöffnete Stopps an den OSRM-Dienst von FOSSGIS, bei Ausfall an project-osrm.org.</p>
+        <p>Kein Konto, keine Cookies, keine Statistik. Filter, Merkliste und letzte Suchen bleiben in diesem Browser. Kartenbilder kommen von OpenFreeMap. Für die Belegung fragt die Karte MobiData BW nach dem geöffneten Stopp und, nah herangezoomt, nach den Stopps im Bild. Suchst du einen Ort, geht dein Suchtext mit der ungefähren Kartenmitte an Photon (komoot). Planst du eine Route oder fragst die Fahrzeit ab, gehen Start, Ziel und geöffnete Stopps an den OSRM-Dienst von FOSSGIS, bei Ausfall an project-osrm.org.</p>
         <p class="leise">Privates Projekt ohne Verbindung zu den genannten Marken. <a href="https://github.com/Dagoon84/karte-laden-essen">Quelltext auf GitHub</a></p>
       </div>
     </dialog>
