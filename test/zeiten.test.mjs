@@ -36,3 +36,16 @@ test("Feiertage", () => {
 test("Wochenübersicht fasst Nächte zusammen", () => {
   assert.deepEqual(woche("Mo-Su 00:00-02:00,07:00-24:00", am(1, 12)).map((z) => [z.tage, z.zeiten]), [["Mo–So", "07:00–02:00"]]);
 });
+test("Heiligabend und Silvester: Hinweis, Zeiten bleiben", () => {
+  const s = status("Mo-Su,PH 10:00-23:00", new Date(2026, 11, 31, 18));
+  assert.equal(s.offen, true); assert.match(s.hinweis, /^Silvester/);
+  assert.match(status("24/7", new Date(2026, 11, 24, 12)).hinweis, /^Heiligabend/);
+  assert.equal(status("24/7", new Date(2026, 11, 30, 12)).hinweis, "");
+});
+test("Zusätze ohne Einfluss auf die normalen Zeiten", () => {
+  for (const h of ["Mo-Su 09:00-23:00; PH open", "Mo-Su 09:00-23:00; PH unknown", "Mo-Su 09:00-23:00; PH 13:00+", "Mo-Su 09:00-23:00, PH", 'Mo-Su 09:00-23:00; "Lobby bis 22 Uhr"', "Mo-Su 09:00-23:00, PH -1 day 07:00-05:00"]) {
+    assert.equal(offen(h, am(1, 12)), true, h); assert.equal(offen(h, am(1, 23, 30)), false, h);
+  }
+  assert.equal(lies("Mo-Su 09:00-23:00; PH 10:00-20:00").ph.length, 1);
+  assert.equal(lies('Mo-Su,PH 10:00-24:00, 00:00-01:00 open "nur McDrive"'), null);
+});

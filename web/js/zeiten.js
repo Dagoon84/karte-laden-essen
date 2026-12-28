@@ -13,9 +13,13 @@ export function lies(text) {
   return speicher.get(text);
 }
 
+// Zusätze, die an den normalen Zeiten nichts ändern: Kommentar als eigene Regel, vage Feiertage
+const ohneZusatz = (t) => t.replace(/;\s*"[^"]*"\s*$/, "")
+  .replace(/[;,]\s*PH(\s+(open|unknown|\d{1,2}:\d{2}\+|-1 day\s[^;]*))?\s*(?=;|$)/g, "");
+
 function zerlege(text) {
   const tage = Array.from({ length: 7 }, () => []);
-  let ph = null, rest = text.trim(), zusatz = false, irgendwas = false;
+  let ph = null, rest = ohneZusatz(text).trim(), zusatz = false, irgendwas = false;
   while (rest) {
     const m = REGEL.exec(rest);
     if (!m) return null;
@@ -64,6 +68,9 @@ export function feiertag(d) {
   return { "-2": "Karfreitag", 1: "Ostermontag", 39: "Christi Himmelfahrt", 50: "Pfingstmontag" }[abstand] || null;
 }
 
+// Kein Feiertag, aber viele Restaurants schließen am Nachmittag
+const kurzerTag = (d) => ({ "24.12": "Heiligabend", "31.12": "Silvester" })[`${d.getDate()}.${d.getMonth() + 1}`];
+
 const zeitenAm = (p, d) => (p.ph && feiertag(d) ? p.ph : p.tage[d.getDay()]);
 const plusTage = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
@@ -71,7 +78,8 @@ const plusTage = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() +
 export function status(text, wann = new Date()) {
   const p = lies(text);
   if (!p) return null;
-  const f = feiertag(wann), hinweis = f && !p.ph ? `${f}: Zeiten können abweichen` : "";
+  const f = feiertag(wann), kurz = kurzerTag(wann);
+  const hinweis = kurz ? `${kurz}: Viele Restaurants schließen früher` : f && !p.ph ? `${f}: Zeiten können abweichen` : "";
   if (p.immer && !(p.ph && f)) return { offen: true, immer: true, wechsel: null, hinweis };
   // Zeiträume von gestern bis in 8 Tagen als echte Zeitpunkte, lückenlose zusammengefasst
   const spannen = [];

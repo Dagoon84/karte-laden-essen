@@ -23,9 +23,10 @@ const merke = {
 // ── Zustand ─────────────────────────────────────────────────────────────────
 const GRUND = { modus: "kombi", m: 300, marken: [...ESSEN, ...LADER], kw: 0, offen: false, drive: false };
 const f = (() => {
-  const alt = +localStorage.getItem("karte-kombi-m"); // Einstellung der alten Fassung übernehmen
+  let alt = 0; // Einstellung der alten Fassung übernehmen
+  try { alt = +localStorage.getItem("karte-kombi-m"); } catch { /* Speicher gesperrt */ }
   const g = { ...GRUND, ...(STUFEN.includes(alt) && { m: alt }), ...merke.lies("filter", {}) };
-  g.marken = new Set(g.marken.filter((k) => MARKEN[k]));
+  g.marken = new Set((Array.isArray(g.marken) ? g.marken : GRUND.marken).filter((k) => MARKEN[k]));
   if (!STUFEN.includes(g.m)) g.m = GRUND.m;
   return g;
 })();
@@ -34,6 +35,7 @@ let ich = null, ziel = null;           // eigener Standort, gesuchter Ort
 let fahrt = null;                      // geplante Route { von, nach, meter, sekunden, linie, abstand, start }
 let pause = 0, korridor = merke.lies("korridor", 2000);
 let gemerkt = merke.lies("gemerkt", []);
+if (!Array.isArray(gemerkt)) gemerkt = [];
 
 const bezug = () => ziel || ich;
 const titel = anbieter;
@@ -57,12 +59,16 @@ function liveHtml(ids, knapp) {
   return still(st.some(Boolean) ? "Keine aktuelle Belegung gemeldet" : "Meldet keine Belegung");
 }
 const live = (lader, knapp = false) => { const ids = lader.map((l) => l.id); return `<span class="live" data-live="${esc(ids.join(" "))}"${knapp ? " data-knapp" : ""}>${liveHtml(ids, knapp)}</span>`; };
+// Das Register hinkt nach: Melden sich mehr Ladepunkte, als dort stehen, gilt die Meldung
+const punkte = (l) => { const s = belegung(l), n = Math.max(l.n || 0, s && !s.alt ? s.gesamt : 0); return `${n} ${n === 1 ? "Ladepunkt" : "Ladepunkte"}`; };
+const punkteHtml = (l) => `<span data-punkte="${esc(l.id)}">${punkte(l)}</span>`;
 const liveQuelle = () => (liveUm ? `Belegung von ${uhr(liveUm)} Uhr, Daten: <a href="https://mobidata-bw.de" target="_blank" rel="noopener">MobiData BW</a>` : "");
 async function frageLive(lader, eilig = true) {
   if (!lader.length) return;
   try { if (!navigator.onLine) throw new Error("offline"); await holeBelegung(lader, eilig); liveFehler = false; liveUm = new Date(); }
   catch { liveFehler ||= eilig; }
   document.querySelectorAll("[data-live]").forEach((e) => { const neu = liveHtml(e.dataset.live.split(" "), "knapp" in e.dataset); if (e.innerHTML !== neu) e.innerHTML = neu; });
+  document.querySelectorAll("[data-punkte]").forEach((e) => { e.textContent = punkte(orte.nachId.get(e.dataset.punkte)); });
   if ($("live-quelle")) $("live-quelle").innerHTML = liveQuelle();
   try { karte.belegungNeu(); } catch { /* ohne Karte */ }
 }
@@ -97,7 +103,7 @@ function eintrag(s, opt = {}) {
   const frei = fahrt ? "" : essen ? (s.lader.length ? live(s.lader.map((x) => x.l), true) : "") : live([p], true);
   return `<li><button class="eintrag${offenerOrt === p ? " an" : ""}" data-id="${esc(p.id)}">${marke(p.art)}<span class="mitte">
     <span class="name">${esc(titel(p))} <span class="wo">${esc(p.z || p.stadt)}</span>${ab ? `<span class="bab" title="Autobahn">${esc(ab.replace("A ", ""))}</span>` : ""}</span>
-    ${essen ? (s.lader.length ? `<span class="strom-zeile">${tafel(s.kw)} ${esc(wer)}, ${s.lader[0].m} m ${frei}</span>` : "") : `<span class="strom-zeile">${tafel(p.kw)} ${p.n ? `${p.n} Ladepunkte` : ""} ${frei}</span>`}
+    ${essen ? (s.lader.length ? `<span class="strom-zeile">${tafel(s.kw)} ${esc(wer)}, ${s.lader[0].m} m ${frei}</span>` : "") : `<span class="strom-zeile">${tafel(p.kw)} ${p.n ? punkteHtml(p) : ""} ${frei}</span>`}
     ${essen ? zustand(p, wannDa(s)) : `<span class="leise">${esc(p.s)}</span>`}</span>
     ${opt.rechts ?? (b ? `<span class="entf">${mText(meter(b, p))}</span>` : "")}</button></li>`;
 }
@@ -246,7 +252,7 @@ function zeichneBlatt() {
   const wann = s ? wannDa(s) : new Date(), b = bezug();
   let lader = essen ? passendeLader(p, f) : [];
   const andere = essen && !lader.length ? p.nah.slice(0, 4) : []; // z. B. gemerkter Ort, der nicht zum Filter passt
-  const laderZeile = ({ l, m }) => `<li><button class="saeule" data-id="${esc(l.id)}">${tafel(l.kw)}<span class="mitte"><b>${esc(titel(l))}</b>${live([l])}<small>${[l.n ? `${l.n} Ladepunkte${l.hpc && l.hpc < l.n ? `, ${l.hpc} ab 150 kW` : ""}` : "", `${m} m, etwa ${gehzeit(m)} min zu Fuß`].filter(Boolean).join(" · ")}</small></span></button>${naviPfeil(l)}</li>`;
+  const laderZeile = ({ l, m }) => `<li><button class="saeule" data-id="${esc(l.id)}">${tafel(l.kw)}<span class="mitte"><b>${esc(titel(l))}</b>${live([l])}<small>${[l.n ? `${punkteHtml(l)}${l.hpc && l.hpc < l.n ? `, ${l.hpc} ab 150 kW` : ""}` : "", `${m} m, etwa ${gehzeit(m)} min zu Fuß`].filter(Boolean).join(" · ")}</small></span></button>${naviPfeil(l)}</li>`;
   const nebenan = !essen ? orte.essen.flatMap((r) => r.nah.filter((x) => x.l === p).map((x) => ({ r, m: x.m }))).sort((x, y) => x.m - y.m).slice(0, 4) : [];
   const bester = lader.length ? lader.reduce((x, y) => (y.l.kw > x.l.kw ? y : x)).l : null;
   const z = essen && statusText(p.h, wann), plan = essen && woche(p.h, wann);
@@ -259,7 +265,7 @@ function zeichneBlatt() {
     </div>
     <div class="blatt-inhalt">
       ${s ? `<p class="unterwegs"><b>km ${zahl(Math.round(s.bei * fahrt.meter / 1000))}, Ankunft gegen ${uhr(wann)}</b><span id="umweg">Umweg wird berechnet …</span></p>` : ""}
-      <p class="eckdaten">${essen ? `<span class="status ${z.art}">${esc(z.text)}${s && z.art !== "unbekannt" ? " (bei Ankunft)" : ""}</span>` : `${tafel(p.kw)} <span>${p.n ? `${p.n} Ladepunkte${p.hpc && p.hpc < p.n ? `, ${p.hpc} ab 150 kW` : ""}` : "Zahl der Ladepunkte unbekannt"}</span>`}
+      <p class="eckdaten">${essen ? `<span class="status ${z.art}">${esc(z.text)}${s && z.art !== "unbekannt" ? " (bei Ankunft)" : ""}</span>` : `${tafel(p.kw)} <span>${p.n ? `${punkteHtml(p)}${p.hpc && p.hpc < p.n ? `, ${p.hpc} ab 150 kW` : ""}` : "Zahl der Ladepunkte unbekannt"}</span>`}
         ${p.drive ? "<span>Drive-in</span>" : ""}${p.rolli ? "<span>Rollstuhlgerecht</span>" : ""}${b ? `<span>${mText(meter(b, p))} Luftlinie</span>` : ""}</p>
       ${essen ? "" : `<p class="belegung">${live([p])}</p>`}
       ${z && z.hinweis ? `<p class="hinweis">${esc(z.hinweis)}</p>` : ""}
@@ -301,7 +307,7 @@ async function zeigeUmweg(p, wohin) {
   try {
     if (!umwege.has(k)) umwege.set(k, await umweg(r.von, wohin, r.nach, r.sekunden));
     if (offenerOrt === p && fahrt === r && $("umweg")) $("umweg").textContent = umwege.get(k) < 60 ? "praktisch kein Umweg" : `${dauer(umwege.get(k))} Umweg`;
-  } catch { if ($("umweg")) $("umweg").textContent = "Umweg nicht berechenbar"; }
+  } catch { if (offenerOrt === p && $("umweg")) $("umweg").textContent = "Umweg nicht berechenbar"; }
 }
 
 function merken(p) {
@@ -455,13 +461,14 @@ function adresse() {
     history.replaceState(null, "", t.length ? "#" + t.join("&") : location.pathname);
   }, 300);
 }
+const klar = (t) => { try { return decodeURIComponent(t); } catch { return t; } }; // verstümmelte Links nicht übelnehmen
 function ausAdresse() {
   const h = Object.fromEntries(location.hash.slice(1).split("&").filter(Boolean).map((x) => { const i = x.indexOf("="); return [x.slice(0, i), x.slice(i + 1)]; }));
   const k = (h.k || "").split(",").map(Number);
-  const r = (h.r || "").split(";").map((x) => { const [la, lo, n] = x.split(","); let name = ""; try { name = decodeURIComponent(n || ""); } catch { /* kaputter Link */ } return { la: +la, lo: +lo, name }; });
+  const r = (h.r || "").split(";").map((x) => { const [la, lo, n] = x.split(","); return { la: +la, lo: +lo, name: klar(n || "") }; });
   return {
     blick: k.length === 3 && k.every(Number.isFinite) && Math.abs(k[1]) < 85 && Math.abs(k[2]) <= 180 ? { z: k[0], la: k[1], lo: k[2] } : null,
-    stopp: h.s ? decodeURIComponent(h.s) : null,
+    stopp: h.s ? klar(h.s) : null,
     route: r.length === 2 && r.every((p) => p.name && Number.isFinite(p.la) && Number.isFinite(p.lo)) ? r : null,
   };
 }
@@ -524,7 +531,7 @@ function verdrahte() {
   wischen();
   document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || $("info").open) return; if (!$("filter").hidden) filterOffen(false); else schliesse(); });
 
-  suchfeld("haupt", (o) => { if (!o) { ziel = null; return; } ziel = o; if (handy()) wechsle(tab === "liste" ? "liste" : "karte"); karte.fahre(o, o.gross || 13); });
+  suchfeld("haupt", (o) => { if (!o) { if (ziel) { ziel = null; zeichneListe(); } return; } ziel = o; if (handy()) wechsle(tab === "liste" ? "liste" : "karte"); karte.fahre(o, o.gross || 13); });
   for (const k of ["von", "nach"]) suchfeld(k, (o) => { gewaehlt[k] = o; if (o) $("route-fehler").hidden = true; });
   $("tausch").onclick = () => { [gewaehlt.von, gewaehlt.nach] = [gewaehlt.nach, gewaehlt.von]; [$("von").value, $("nach").value] = [$("nach").value, $("von").value]; };
   $("route-form").onsubmit = (e) => { e.preventDefault(); plane(); };
@@ -550,6 +557,14 @@ function wischen() {
   el.addEventListener("touchend", ende); el.addEventListener("touchcancel", ende);
 }
 
+/** Route und Stopp aus einem Link öffnen */
+async function folge(an) {
+  if (an.route) { [gewaehlt.von, gewaehlt.nach] = an.route; $("von").value = an.route[0].name; $("nach").value = an.route[1].name; await plane(!an.blick); }
+  const p = an.stopp && finde(an.stopp);
+  if (p) oeffne(p, !an.blick);
+  else if (an.stopp) melde("Dieser Stopp ist nicht mehr in den Daten");
+}
+
 // ── Start ───────────────────────────────────────────────────────────────────
 async function los() {
   const an = ausAdresse();
@@ -573,10 +588,14 @@ async function los() {
   const nachladen = f.marken.has("sonst") || an.stopp?.startsWith("sonst:") ? holeSonst() : null;
   if (an.stopp?.startsWith("sonst:")) await nachladen;
   zeichneGemerkt(); liveUmgebung();
-  if (an.route) { [gewaehlt.von, gewaehlt.nach] = an.route; $("von").value = an.route[0].name; $("nach").value = an.route[1].name; await plane(!an.blick); }
-  const p = an.stopp && finde(an.stopp);
-  if (p) oeffne(p, !an.blick);
-  else if (an.stopp) melde("Dieser Stopp ist nicht mehr in den Daten");
+  await folge(an);
+  // Link in der schon offenen Seite (eingefügt oder angetippt); die eigene Adresspflege löst das nicht aus
+  addEventListener("hashchange", async () => {
+    const neu = ausAdresse();
+    if (neu.blick) try { karte.fahre(neu.blick, neu.blick.z); } catch { /* ohne Karte */ }
+    if (neu.stopp?.startsWith("sonst:")) await holeSonst();
+    await folge(neu);
+  });
   // Wer den Standort schon freigegeben hat, startet gleich in seiner Umgebung
   if (!an.blick && !an.stopp && !an.route) navigator.permissions?.query({ name: "geolocation" }).then((r) => r.state === "granted" && zuMir()).catch(() => {});
 }
