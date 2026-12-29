@@ -235,9 +235,8 @@ function auswahlEbene() {
 }
 export function waehle(p, hin = true) {
   gewaehlt = p;
-  if (!bereit) return;
-  auswahlEbene(); nahbereich();
-  if (!p || !hin) return;
+  if (bereit) { auswahlEbene(); nahbereich(); }
+  if (!map || !p || !hin) return; // hinfahren geht schon, bevor die Karte gezeichnet ist
   // so nah heran, dass Restaurant und nächste Säule getrennt zu sehen sind
   const m = p.typ === "essen" ? passendeLader(p, filter)[0]?.m : 0, getrennt = m ? Math.min(17, Math.log2(meterJePixel(p.la, 0) * 62 / Math.max(m, 1))) : 0;
   fahre(p, Math.max(map.getZoom(), filter.m >= 500 ? 14.3 : 15.3, getrennt));
@@ -252,7 +251,7 @@ export function fahre(p, zoom) {
   map?.flyTo({ center: [p.lo, p.la], zoom, offset: [(q.left - q.right) / 2, (q.top - q.bottom) / 2], duration: ruhig.matches ? 0 : 900 });
 }
 export function rahme(punkte) {
-  if (!punkte.length) return;
+  if (!map || !punkte.length) return;
   const b = punkte.reduce((k, [x, y]) => k.extend([x, y]), new maplibregl.LngLatBounds(punkte[0], punkte[0]));
   const q = polster();
   map.fitBounds(b, { padding: { top: q.top + 40, bottom: q.bottom + 40, left: q.left + 40, right: q.right + 40 }, maxZoom: 15, duration: ruhig.matches ? 0 : 900 });

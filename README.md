@@ -14,7 +14,7 @@ Karte für Elektroautos in Deutschland: McDonald's, Burger King und KFC mit Schn
 - **Filtern:** jetzt geöffnet (auf der Route: bei Ankunft), Ladeleistung, Drive-in, Marken.
 - **Details:** Öffnungszeiten, Leistung und Zahl der Ladepunkte, Fußweg, Fahrzeit vom eigenen Standort.
 - **Navigation:** wahlweise zur Ladesäule oder zum Restaurant, mit Apple Karten, Google Maps oder Waze. Die Führung läuft damit auch über CarPlay und Android Auto.
-- **Merken und teilen:** Lieblingsstopps bleiben im Browser, jeder Stopp und jede Route hat einen eigenen Link.
+- **Merken und teilen:** Lieblingsstopps bleiben im Browser, jeder Stopp und jede Route hat einen eigenen Link. Eine Sicherung der Merkliste gibt es nicht.
 - Hell und dunkel, Handy, Tablet und Desktop, als App installierbar. Ohne Netz bleiben Liste, Details und bereits besuchte Kartenausschnitte nutzbar.
 
 ## Aufbau
@@ -37,7 +37,8 @@ Eine GitHub Action holt die Daten jeden Sonntag neu und veröffentlicht die Seit
 python3 abruf.py              # alles neu holen
 python3 abruf.py --sparsam    # nur, was fehlt oder älter als 8 Tage ist
 python3 -m http.server -d web 8000
-node --test test/*.test.mjs && python3 test/lagen_test.py
+node --test test/*.test.mjs && python3 test/lagen_test.py && python3 test/overpass_test.py
+python test/oberflaeche.py && python test/offline.py   # Bedienung und Offline-Betrieb im Browser, braucht Playwright (offline.py auch openssl)
 ```
 Standort und Offline-Betrieb brauchen https (Standort auch `localhost`).
 

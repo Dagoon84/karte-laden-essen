@@ -96,13 +96,20 @@ class Raster:
 
 
 # ── Quelle 1: OpenStreetMap ─────────────────────────────────────────────────
-def overpass(frage, mindest):
+def overpass(frage, mindest, frist=900):
+    """frist: nach so vielen Sekunden aufgeben, damit die Action in ihrer Zeit bleibt und der letzte Stand gilt"""
     daten = urllib.parse.urlencode({"data": frage}).encode()
+    ende = time.monotonic() + frist
     for versuch in range(9):
+        rest = ende - time.monotonic()
+        if rest <= 0:
+            break
         url = OVERPASS[versuch % len(OVERPASS)]
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data=daten, headers=KENNUNG), timeout=240) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, data=daten, headers=KENNUNG), timeout=min(240, rest)) as r:
                 antwort = json.load(r)
+            if "error" in antwort.get("remark", ""):  # abgebrochen, es fehlen Einträge
+                raise ValueError(antwort["remark"])
             if len(antwort["elements"]) < mindest:
                 raise ValueError(f"nur {len(antwort['elements'])} Treffer ({antwort.get('remark', 'ohne Hinweis')})")
             return antwort["elements"]

@@ -1,6 +1,7 @@
 // node --test test/
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { lies, status, statusText, woche, feiertag } from "../web/js/zeiten.js";
 
 const am = (tag, std, min = 0) => new Date(2027, 0, 10 + tag, std, min); // 1 = Montag, 11.1.2027
@@ -48,4 +49,12 @@ test("Zusätze ohne Einfluss auf die normalen Zeiten", () => {
   }
   assert.equal(lies("Mo-Su 09:00-23:00; PH 10:00-20:00").ph.length, 1);
   assert.equal(lies('Mo-Su,PH 10:00-24:00, 00:00-01:00 open "nur McDrive"'), null);
+});
+test("Bereich bis Feiertag hängt nicht, sondern gilt als unbekannt", () => {
+  // eigener Prozess: Mit dem Fehler kehrt der Aufruf nie zurück
+  const modul = new URL("../web/js/zeiten.js", import.meta.url).href;
+  for (const t of ["Mo-PH 10:00-22:00", "PH-Mo 10:00-22:00"]) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=200", "--input-type=module", "-e", `import { lies } from "${modul}"; process.stdout.write(String(lies("${t}")))`], { timeout: 10000 });
+    assert.equal(String(r.stdout), "null", t);
+  }
 });

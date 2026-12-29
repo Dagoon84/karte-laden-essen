@@ -17,15 +17,13 @@ const icon = (n) => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></sv
 const handy = () => document.documentElement.classList.contains("handy");
 const merke = {
   lies(k, sonst) { try { return JSON.parse(localStorage.getItem("el-" + k)) ?? sonst; } catch { return sonst; } },
-  schreib(k, v) { try { localStorage.setItem("el-" + k, JSON.stringify(v)); } catch { /* privater Modus */ } },
+  schreib(k, v) { try { localStorage.setItem("el-" + k, JSON.stringify(v)); return true; } catch { return false; } }, // voll oder gesperrt
 };
 
 // ── Zustand ─────────────────────────────────────────────────────────────────
 const GRUND = { modus: "kombi", m: 300, marken: [...ESSEN, ...LADER], kw: 0, offen: false, drive: false };
 const f = (() => {
-  let alt = 0; // Einstellung der alten Fassung übernehmen
-  try { alt = +localStorage.getItem("karte-kombi-m"); } catch { /* Speicher gesperrt */ }
-  const g = { ...GRUND, ...(STUFEN.includes(alt) && { m: alt }), ...merke.lies("filter", {}) };
+  const g = { ...GRUND, ...merke.lies("filter", {}) };
   g.marken = new Set((Array.isArray(g.marken) ? g.marken : GRUND.marken).filter((k) => MARKEN[k]));
   if (!STUFEN.includes(g.m)) g.m = GRUND.m;
   return g;
@@ -34,8 +32,15 @@ let tab = "karte", stopps = [], sicht = [], gezeigt = 40, offenerOrt = null, gel
 let ich = null, ziel = null;           // eigener Standort, gesuchter Ort
 let fahrt = null;                      // geplante Route { von, nach, meter, sekunden, linie, abstand, start }
 let pause = 0, korridor = merke.lies("korridor", 2000);
-let gemerkt = merke.lies("gemerkt", []);
-if (!Array.isArray(gemerkt)) gemerkt = [];
+let gemerkt = [];
+const liesGemerkt = () => { const g = merke.lies("gemerkt", gemerkt); return Array.isArray(g) ? g.filter((x) => typeof x?.id === "string") : []; };
+gemerkt = liesGemerkt();
+/** Merkliste ändern: immer vom gespeicherten Stand aus, ein zweites Fenster kann sie inzwischen geändert haben */
+function aendereGemerkt(tun) {
+  const neu = tun(liesGemerkt()), ok = merke.schreib("gemerkt", neu);
+  if (ok) gemerkt = neu; else melde("Nicht gespeichert: Der Speicher des Browsers ist voll oder gesperrt");
+  return ok;
+}
 
 const bezug = () => ziel || ich;
 const titel = anbieter;
@@ -92,7 +97,7 @@ async function holeSonst() {
   if (orte.sonstDa) return true;
   sonstLaeuft = true; zeichneFilter();
   try { await ladeSonst(); return true; }
-  catch (e) { console.error(e); f.marken.delete("sonst"); melde(navigator.onLine ? "Die sonstigen Säulen konnten nicht geladen werden" : "Für die sonstigen Säulen brauchst du einmal Netz"); return false; }
+  catch (e) { console.error(e); melde(navigator.onLine ? "Die sonstigen Säulen konnten nicht geladen werden" : "Für die sonstigen Säulen brauchst du einmal Netz"); return false; }
   finally { sonstLaeuft = false; rechne(); liveUmgebung(); }
 }
 
@@ -140,13 +145,13 @@ function zeichneListe() {
   let drin = () => true;
   try { drin = karte.imBild(); } catch { /* Karte noch nicht da oder kein WebGL */ }
   const quelle = fahrt ? fahrtSicht() : stopps;
-  const b = bezug(), m = kartenFehler ? b : karteMitte();
+  const b = bezug(), m = (!kartenFehler && karteMitte()) || b;
   sicht = quelle.filter((s) => drin(s.p));
-  const punkt = b && drin(b) ? b : m || b;
+  const punkt = b && drin(b) ? b : m;
   if (punkt) { for (const s of sicht) s.d = meter(punkt, s.p); sicht.sort((x, y) => x.d - y.d); }
   const was = f.modus === "kombi" ? ["Stopp", "Stopps"] : ["Ort", "Orte"];
   $("liste-kopf").textContent = `${zahl(sicht.length)} ${was[sicht.length === 1 ? 0 : 1]}`;
-  $("liste-unter").textContent = sicht.length ? `im Kartenausschnitt, ${b && punkt === b ? (ziel ? `nächste zu ${ziel.name} zuerst` : "nächste zuerst") : "von der Kartenmitte aus"}` : "";
+  $("liste-unter").textContent = sicht.length ? !punkt ? "in ganz Deutschland" : `${m === b ? "" : "im Kartenausschnitt, "}${b && punkt === b ? (ziel ? `nächste zu ${ziel.name} zuerst` : "nächste zuerst") : "von der Kartenmitte aus"}` : "";
   $("liste").innerHTML = sicht.length ? sicht.slice(0, gezeigt).map((s) => eintrag(s)).join("") : leereListe(quelle, punkt);
   $("mehr").hidden = sicht.length <= gezeigt;
 }
@@ -185,7 +190,7 @@ function zeichneFilter() {
   $("m-wert").textContent = mText(f.m);
   const anzahl = (art) => art === "sonst" ? orte.sonst : orte[MARKEN[art].typ].reduce((n, p) => n + (p.art === art), 0);
   for (const [el, arten] of [["f-essen", ESSEN], ["f-lader", orte.sonst ? [...LADER, "sonst"] : LADER]])
-    $(el).innerHTML = arten.map((k) => `<button type="button" class="kachel" data-marke="${k}" aria-pressed="${f.marken.has(k)}">${marke(k)}<span><b>${MARKEN[k].name}</b><small>${k === "sonst" && sonstLaeuft ? "wird geladen …" : geladen ? zahl(anzahl(k)) : "…"}</small></span></button>`).join("");
+    $(el).innerHTML = arten.map((k) => `<button type="button" class="kachel" data-marke="${k}" aria-pressed="${f.marken.has(k)}">${marke(k)}<span><b>${MARKEN[k].name}</b><small>${k === "sonst" && sonstLaeuft ? "wird geladen …" : k === "sonst" && geladen && !orte.sonstDa && f.marken.has(k) ? "nicht geladen" : geladen ? zahl(anzahl(k)) : "…"}</small></span></button>`).join("");
   $("f-offen").checked = f.offen; $("f-drive").checked = f.drive;
   const n = filterZahl();
   $("filter-zahl").hidden = !n; $("filter-zahl").textContent = n;
@@ -221,7 +226,7 @@ let alleSaeulen = false, naviZiel = "lader", anfahrt = null; // Ziel im Blatt: S
 const naviLink = (k, p, klasse, text = NAVI[k].name) => `<a class="${klasse}" data-navi="${k}" href="${esc(NAVI[k].url(p))}" target="_blank" rel="noopener">${text}</a>`;
 const naviPfeil = (p) => `<a class="hin" data-navi="${naviApp}" href="${esc(NAVI[naviApp].url(p))}" target="_blank" rel="noopener" aria-label="Navigation zu ${esc(titel(p))} mit ${NAVI[naviApp].name}">${icon("ort")}</a>`;
 const mitStopp = (p) => `https://www.google.com/maps/dir/?api=1&origin=${fahrt.von.la},${fahrt.von.lo}&destination=${fahrt.nach.la},${fahrt.nach.lo}&waypoints=${p.la},${p.lo}&travelmode=driving`;
-const istGemerkt = (p) => gemerkt.some((g) => finde(g.id) === p);
+const istGemerkt = (p) => gemerkt.some((g) => finde(g.id, g.name) === p);
 
 function oeffne(p, hin = true) {
   if (!p) return;
@@ -285,7 +290,7 @@ function zeichneBlatt() {
       <p class="leise"><a href="https://www.openstreetmap.org/note/new#map=19/${p.la}/${p.lo}" target="_blank" rel="noopener">Stimmt etwas nicht? In OpenStreetMap melden</a></p>
     </div>`;
   el.hidden = false; document.body.classList.add("blatt-offen");
-  if (s) zeigeUmweg(p, zielOrt);
+  if (s) zeigeUmweg(zielOrt);
 }
 // Fahrzeit und Strecke vom eigenen Standort, erst auf Knopfdruck (dann geht der Standort an den Routendienst)
 const anfahrtText = (p) => (anfahrt?.ort === p ? `${dauer(anfahrt.sekunden)}, ${mText(anfahrt.meter)} von hier` : "Fahrzeit von hier");
@@ -301,26 +306,26 @@ async function zeigeAnfahrt() {
   } catch (e) { melde(navigator.onLine ? e.message : "Dafür brauchst du Netz."); }
   if (offenerOrt === p) { zeichneBlatt(); $("anfahrt")?.focus({ preventScroll: true }); }
 }
-const umwege = new Map();
-async function zeigeUmweg(p, wohin) {
-  const r = fahrt, k = wohin.id;
+async function zeigeUmweg(wohin) {
+  // Das Feld gehört zu genau dieser Anzeige; nach dem nächsten Zeichnen gibt es ein neues, späte Antworten landen im alten
+  const r = fahrt, k = wohin.id, feld = $("umweg");
   try {
-    if (!umwege.has(k)) umwege.set(k, await umweg(r.von, wohin, r.nach, r.sekunden));
-    if (offenerOrt === p && fahrt === r && $("umweg")) $("umweg").textContent = umwege.get(k) < 60 ? "praktisch kein Umweg" : `${dauer(umwege.get(k))} Umweg`;
-  } catch { if (offenerOrt === p && $("umweg")) $("umweg").textContent = "Umweg nicht berechenbar"; }
+    if (!r.umwege.has(k)) r.umwege.set(k, umweg(r.von, wohin, r.nach, r.sekunden));
+    const s = await r.umwege.get(k);
+    feld.textContent = s < 60 ? "praktisch kein Umweg" : `${dauer(s)} Umweg`;
+  } catch { r.umwege.delete(k); feld.textContent = "Umweg nicht berechenbar"; }
 }
 
 function merken(p) {
   const da = istGemerkt(p);
-  gemerkt = da ? gemerkt.filter((g) => finde(g.id) !== p) : [{ id: p.id, name: titel(p), ort: p.stadt }, ...gemerkt];
-  merke.schreib("gemerkt", gemerkt);
+  if (!aendereGemerkt((alle) => { const rest = alle.filter((g) => finde(g.id, g.name) !== p); return da ? rest : [{ id: p.id, name: titel(p), ort: p.stadt }, ...rest]; })) return;
   zeichneGemerkt(); if (offenerOrt === p) zeichneBlatt();
   melde(da ? "Nicht mehr gemerkt" : "Gemerkt", da && (() => merken(p)));
 }
-function zeichneGemerkt() {
-  const da = gemerkt.map((g) => ({ g, p: finde(g.id) }));
+function zeichneGemerkt(nachladen = true) {
+  const da = gemerkt.map((g) => ({ g, p: finde(g.id, g.name) }));
   $("gemerkt-unter").textContent = da.length ? "Nur in diesem Browser gespeichert" : "";
-  if (tab === "gemerkt" && !orte.sonstDa && !sonstLaeuft && da.some(({ g, p }) => !p && g.id.startsWith("sonst:"))) holeSonst().then((ok) => ok && zeichneGemerkt());
+  if (nachladen && tab === "gemerkt" && !orte.sonstDa && !sonstLaeuft && da.some(({ g, p }) => !p && g.id.startsWith("sonst:"))) holeSonst().then(() => zeichneGemerkt(false));
   $("gemerkt").innerHTML = da.length ? da.map(({ g, p }) => {
     if (!p && !orte.sonstDa && g.id.startsWith("sonst:")) return `<li class="fort"><span>${esc(g.name)} ${esc(g.ort)}<small>${sonstLaeuft ? "Wird geladen …" : "Gerade nicht geladen"}</small></span></li>`;
     if (!p) return `<li class="fort"><span>${esc(g.name)} ${esc(g.ort)}<small>Steht nicht mehr in den Daten</small></span><button class="knopf klein" data-weg="${esc(g.id)}">Entfernen</button></li>`;
@@ -348,18 +353,19 @@ function melde(text, rueck) {
 const gewaehlt = { von: null, nach: null };
 function suchfeld(art, uebernimm) {
   const huelle = document.querySelector(`[data-suche="${art}"]`), feld = huelle.querySelector("input"), box = document.createElement("ul");
-  let treffer = [], aktiv = -1, uhrwerk, lauf = 0;
+  let treffer = [], fuer = "", aktiv = -1, uhrwerk, lauf = 0; // fuer: Text, zu dem die Vorschläge gehören
   box.className = "vorschlaege"; box.id = `v-${art}`; box.hidden = true; box.setAttribute("role", "listbox"); box.setAttribute("aria-label", "Vorschläge");
   huelle.append(box);
   for (const [k, v] of Object.entries({ role: "combobox", "aria-expanded": "false", "aria-controls": box.id, "aria-autocomplete": "list", autocomplete: "off", spellcheck: "false", enterkeyhint: "search" })) feld.setAttribute(k, v);
   const zu = () => { box.hidden = true; aktiv = -1; feld.setAttribute("aria-expanded", "false"); feld.removeAttribute("aria-activedescendant"); };
   const zeige = (liste, hinweis = "") => {
-    treffer = liste; aktiv = -1;
+    treffer = liste; fuer = feld.value.trim(); aktiv = -1;
     box.innerHTML = liste.map((o, i) => `<li role="option" id="v-${art}-${i}" data-i="${i}" aria-selected="false">${o.hier ? icon("ort") : ""}<span><b>${esc(o.name)}</b><small>${esc(o.wo || "")}</small></span></li>`).join("") + (hinweis ? `<li class="hinweis" role="presentation">${esc(hinweis)}</li>` : "");
     box.hidden = !box.innerHTML; feld.setAttribute("aria-expanded", String(!box.hidden));
   };
   const letzte = () => [...(art === "haupt" ? [] : [{ name: "Mein Standort", wo: "", hier: true }]), ...merke.lies("letzte", [])];
   const nimm = async (o) => {
+    clearTimeout(uhrwerk); lauf++; // eine noch laufende Suche klappt die Vorschläge sonst wieder auf
     zu(); feld.blur();
     if (o.hier) { feld.value = "Standort wird gesucht …"; try { o = { name: "Mein Standort", ...(await standort()) }; } catch (e) { feld.value = ""; melde(e.message); return; } }
     else merke.schreib("letzte", [o, ...merke.lies("letzte", []).filter((x) => x.name !== o.name || x.wo !== o.wo)].slice(0, 5));
@@ -370,7 +376,7 @@ function suchfeld(art, uebernimm) {
     if (text.length < 2) return zeige(letzte());
     try {
       const t = await sucheOrt(text, karteMitte());
-      if (nr !== lauf) return;
+      if (nr !== lauf || (!sofort && document.activeElement !== feld)) return;
       if (sofort && t[0]) return nimm(t[0]);
       zeige(t, t.length ? "" : "Nichts gefunden. Prüfe die Schreibweise.");
     } catch {
@@ -380,7 +386,7 @@ function suchfeld(art, uebernimm) {
       zeige(t, `${grund} ${t.length ? "Das sind Orte aus den Daten der Karte." : "Suche nach einer Stadt oder Postleitzahl."}`);
     }
   };
-  feld.addEventListener("input", () => { uebernimm(null); clearTimeout(uhrwerk); uhrwerk = setTimeout(suche, feld.value.trim().length < 2 ? 0 : 280); });
+  feld.addEventListener("input", () => { uebernimm(null); aktiv = -1; clearTimeout(uhrwerk); uhrwerk = setTimeout(suche, feld.value.trim().length < 2 ? 0 : 280); });
   feld.addEventListener("focus", () => { if (feld.value) feld.select(); if (feld.value.trim().length < 2) zeige(letzte()); });
   feld.addEventListener("blur", () => setTimeout(zu, 150));
   feld.addEventListener("keydown", (e) => {
@@ -388,7 +394,7 @@ function suchfeld(art, uebernimm) {
       e.preventDefault(); aktiv = (aktiv + (e.key === "ArrowDown" ? 1 : -1) + treffer.length) % treffer.length;
       box.querySelectorAll("[role=option]").forEach((li, i) => li.setAttribute("aria-selected", i === aktiv));
       feld.setAttribute("aria-activedescendant", `v-${art}-${aktiv}`);
-    } else if (e.key === "Enter") { e.preventDefault(); clearTimeout(uhrwerk); if (!box.hidden && treffer[Math.max(0, aktiv)] && feld.value.trim().length >= 2) nimm(treffer[Math.max(0, aktiv)]); else if (aktiv >= 0) nimm(treffer[aktiv]); else suche(true); }
+    } else if (e.key === "Enter") { e.preventDefault(); clearTimeout(uhrwerk); const text = feld.value.trim(), o = treffer[aktiv] || (!box.hidden && text.length >= 2 && fuer === text && treffer[0]); o ? nimm(o) : suche(true); }
     else if (e.key === "Escape" && !box.hidden) { e.stopPropagation(); zu(); }
   });
   box.addEventListener("pointerdown", (e) => e.preventDefault());
@@ -420,8 +426,8 @@ async function plane(rahmen = true) {
   const knopf = $("planen"); knopf.disabled = true; knopf.textContent = "Strecke wird berechnet …";
   try {
     const r = await holeRoute(von, nach);
-    schliesse(false); anfahrtWeg(); umwege.clear(); pause = 0;
-    fahrt = { ...r, von, nach, abstand: strecke(r.linie), start: abfahrt() };
+    schliesse(false); anfahrtWeg(); pause = 0;
+    fahrt = { ...r, von, nach, umwege: new Map(), abstand: strecke(r.linie), start: abfahrt() };
     karte.zeigeRoute(r.linie); rechne();
     if (rahmen) try { karte.rahme(r.linie); } catch { /* ohne Karte */ }
     adresse();
@@ -436,7 +442,7 @@ function zeichneRoute() {
   const el = $("route-ergebnis"), liste = fahrtSicht(), std = Math.floor((fahrt.sekunden - 1200) / 3600);
   el.hidden = false;
   const wahl = std >= 1 ? `<fieldset class="wahl"><legend>Pause nach etwa</legend><div class="segmente" id="pause">${[0, ...Array.from({ length: Math.min(std, 5) }, (_, i) => i + 1)].map((h) => `<button type="button" data-w="${h}" aria-pressed="${h === pause}">${h ? `${h} h` : "Egal"}</button>`).join("")}</div></fieldset>` : "";
-  el.innerHTML = `<div class="wegweiser"><b>${esc(fahrt.nach.name)}</b><span>${zahl(Math.round(fahrt.meter / 1000))} km</span><small>ab ${esc(fahrt.von.name)}, ${dauer(fahrt.sekunden)} ohne Verkehr und Pausen</small></div>${wahl}
+  el.innerHTML = `<div class="wegweiser"><b>${esc(fahrt.nach.name)}</b><span>${zahl(Math.round(fahrt.meter / 1000))} km</span><small>ab ${esc(fahrt.von.name)} um ${uhr(fahrt.start)}, ${dauer(fahrt.sekunden)} ohne Verkehr und Pausen</small></div>${!$("abfahrt").value && Date.now() - fahrt.start > 15 * 6e4 ? `<p class="hinweis">Die Ankunftszeiten gelten für die Abfahrt um ${uhr(fahrt.start)}. <button class="knopf klein" data-tu="jetzt">Ab jetzt rechnen</button></p>` : ""}${wahl}
     <div class="ergebnis-zeile"><h3>${zahl(liste.length)} ${liste.length === 1 ? "Stopp" : "Stopps"} an der Strecke</h3>${handy() ? `<button class="knopf klein" data-tu="karte">Auf der Karte</button>` : ""}<button class="knopf klein" data-tu="ende">Beenden</button></div>
     ${liste.length ? `<ol class="weg">${liste.map((s) => { const e = eintrag(s, { rechts: "" }); return e.replace("<li>", `<li><span class="km"><b>${zahl(Math.round(s.bei * fahrt.meter / 1000))}</b><small>km</small><small>${uhr(wannDa(s))}</small></span>`); }).join("")}</ol>` : `<p class="leer"><b>Hier passt kein Stopp.</b>Erlaube mehr Abstand zur Strecke oder lockere die Filter.</p>`}`;
 }
@@ -517,9 +523,9 @@ function verdrahte() {
   $("panel").addEventListener("click", (e) => {
     const b = e.target.closest("[data-id], [data-tu], [data-weg], #pause [data-w]"); if (!b) return;
     if (b.dataset.id) oeffne(finde(b.dataset.id));
-    else if (b.dataset.weg) { gemerkt = gemerkt.filter((g) => g.id !== b.dataset.weg); merke.schreib("gemerkt", gemerkt); zeichneGemerkt(); }
+    else if (b.dataset.weg) { aendereGemerkt((alle) => alle.filter((g) => g.id !== b.dataset.weg)); zeichneGemerkt(); }
     else if (b.dataset.w != null) { pause = +b.dataset.w; rechne(); document.querySelector(`#pause [data-w="${pause}"]`)?.focus(); }
-    else ({ zuruecksetzen, ende: beendeRoute, karte: () => wechsle("karte") })[b.dataset.tu]?.();
+    else ({ zuruecksetzen, ende: beendeRoute, jetzt: () => { fahrt.start = new Date(); rechne(); }, karte: () => wechsle("karte") })[b.dataset.tu]?.();
   });
   $("blatt").addEventListener("click", (e) => {
     const b = e.target.closest("[data-id], [data-tu], [data-navi], [data-ziel]"); if (!b) return;
@@ -546,8 +552,26 @@ function verdrahte() {
   dunkelSys.addEventListener("change", () => themaWahl() === "auto" && setzeThema("auto"));
   addEventListener("heim:modus", () => { wechsle(handy() ? "karte" : tab); karte.groesse(); });
   // Öffnungsstatus aktuell halten
-  setInterval(() => { if (!document.hidden && geladen && !$("liste").contains(document.activeElement)) (f.offen ? rechne : zeichneListe)(); erneuereLive(); }, 60000);
-  document.addEventListener("visibilitychange", erneuereLive); addEventListener("online", erneuereLive);
+  setInterval(auffrischen, 60000);
+  document.addEventListener("visibilitychange", auffrischen);
+  addEventListener("online", () => { if (geladen && f.marken.has("sonst") && !orte.sonstDa && !sonstLaeuft) holeSonst(); erneuereLive(); });
+  addEventListener("storage", (e) => { if (e.key !== "el-gemerkt" || !geladen) return; gemerkt = liesGemerkt(); zeichneGemerkt(false); if (offenerOrt) mitFokus(zeichneBlatt); });
+}
+/** Neu zeichnen, ohne dass der Tastaturfokus verloren geht */
+function mitFokus(tun) {
+  const el = document.activeElement?.closest("#liste, #gemerkt, #route-ergebnis, #blatt"), alle = () => [...el.querySelectorAll("a, button, [tabindex]")];
+  const i = el ? alle().indexOf(document.activeElement) : -1, id = document.activeElement?.dataset.id;
+  tun();
+  if (i >= 0) ((id && el.querySelector(`[data-id="${CSS.escape(id)}"]`)) || alle()[i])?.focus({ preventScroll: true });
+}
+/** Alles, was von der Uhrzeit abhängt, und die Belegung */
+function auffrischen() {
+  if (document.hidden || !geladen) return;
+  mitFokus(() => {
+    if (f.offen) rechne(); else { zeichneListe(); if (fahrt) zeichneRoute(); if (offenerOrt) zeichneBlatt(); }
+    if (tab === "gemerkt") zeichneGemerkt(false);
+  });
+  erneuereLive();
 }
 function wischen() {
   const el = $("blatt"); let y0 = null, dy = 0;
@@ -583,8 +607,10 @@ async function los() {
   geladen = true;
   const tag = (d) => new Date(d).toLocaleDateString("de-DE");
   $("stand").textContent = `Stand: OpenStreetMap ${tag(orte.stand.osm)}, Ladesäulenregister ${tag(orte.stand.register)}.`;
+  rechne(); // erst zeigen, was da ist; Karte und die große Datei der übrigen Anbieter kommen nach
   await kartenStart;
-  rechne(); // erst zeigen, was da ist; die große Datei der übrigen Anbieter kommt nach
+  rechne();
+  if (offenerOrt) karte.waehle(offenerOrt); // schon vor der Karte geöffnet
   const nachladen = f.marken.has("sonst") || an.stopp?.startsWith("sonst:") ? holeSonst() : null;
   if (an.stopp?.startsWith("sonst:")) await nachladen;
   zeichneGemerkt(); liveUmgebung();

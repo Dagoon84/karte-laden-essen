@@ -29,6 +29,7 @@ function zerlege(text) {
       return [von, bis <= von ? bis + 1440 : bis];
     });
     const wann = m[1] ? tageAus(m[1]) : [0, 1, 2, 3, 4, 5, 6];
+    if (!wann) return null;
     for (const t of wann) {
       if (t === "PH") ph = zusatz && ph ? [...ph, ...zeiten] : zeiten;
       else tage[t] = zusatz ? [...tage[t], ...zeiten] : zeiten;
@@ -49,6 +50,7 @@ function tageAus(text) {
   const aus = [];
   for (const teil of text.split(",")) {
     const [a, b] = teil.split("-").map((x) => x.trim());
+    if (b && (a === "PH" || b === "PH")) return null; // „Mo-PH“ ist kein Bereich, den man abzählen kann
     if (a === "PH") { aus.push("PH"); continue; }
     const von = TAGE.indexOf(a), bis = b ? TAGE.indexOf(b) : von;
     for (let t = von; ; t = (t + 1) % 7) { aus.push(t); if (t === bis) break; }

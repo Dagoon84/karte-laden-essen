@@ -44,14 +44,14 @@ async function ausSpeicher(e, r) {
   if (a.ok) e.waitUntil(ablegen(c, r, a.clone()));
   return a;
 }
-// Kartenstil und Kachelverzeichnis: frisch, wenn es geht
+// Kartenstil und Kachelverzeichnis: frisch, wenn es geht; hängt das Netz, nach 3 s der gespeicherte Stand
 async function netzZuerst(e, r) {
-  const c = await caches.open(KARTE);
+  const c = await caches.open(KARTE), alt = await c.match(r);
   try {
-    const a = await fetch(r);
+    const a = await fetch(r, alt && { signal: AbortSignal.timeout(3000) });
     if (a.ok) e.waitUntil(ablegen(c, r, a.clone()));
     return a;
-  } catch (f) { const da = await c.match(r); if (da) return da; throw f; }
+  } catch (f) { if (alt) return alt; throw f; }
 }
 async function ablegen(c, r, a) {
   try {

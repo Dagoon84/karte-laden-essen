@@ -38,7 +38,8 @@ export async function lade() {
   paare();
 }
 function merke(p) {
-  p.id = `${p.art}:${p.la.toFixed(5)},${p.lo.toFixed(5)}`;
+  // An einem Punkt stehen oft Säulen mehrerer sonstiger Anbieter, deshalb gehört dort der Anbieter zur Kennung
+  p.id = `${p.art}:${p.la.toFixed(5)},${p.lo.toFixed(5)}${p.von ? "," + kennwort(p.von) : ""}`;
   p.stadt = p.o.replace(/^\d{5}\s*/, "");
   orte.nachId.set(p.id, p);
 }
@@ -77,6 +78,7 @@ function paare() {
 }
 
 const glatt = (s) => s.toLowerCase().replaceAll("ß", "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const kennwort = (von) => glatt(von).replaceAll(" ", "-");
 /** Ortssuche ohne Netz: Städte und Postleitzahlen aus den eigenen Adressen, genaue Treffer und Orte mit vielen Einträgen zuerst */
 export function sucheEigene(text, liste = [...orte.essen, ...orte.lader]) {
   const t = glatt(text), zahl = t.match(/^\d{2,5}/)?.[0], wort = t.replace(/^\d+\s*/, "");
@@ -117,13 +119,15 @@ export function auswahl(f, offenUm = null) {
   return aus;
 }
 
-/** Gespeicherten Ort wiederfinden – Koordinaten können sich mit neuen OSM-Daten leicht verschieben */
-export function finde(id) {
+/** Gespeicherten Ort wiederfinden – Koordinaten können sich mit neuen OSM-Daten leicht verschieben.
+    von: Anbieter, falls er nicht in der Kennung steht (sonstige Säulen aus älteren Merklisten) */
+export function finde(id, von = "") {
   const genau = orte.nachId.get(id);
   if (genau) return genau;
-  const [art, ll] = String(id).split(":"), [la, lo] = (ll || "").split(",").map(Number);
+  const [art, ll] = String(id).split(":"), [a, b, wer] = (ll || "").split(","), la = Number(a), lo = Number(b);
   if (!MARKEN[art] || !Number.isFinite(la) || !Number.isFinite(lo)) return null;
+  const wort = art === "sonst" ? wer || kennwort(von) : "";
   let best = null, d = 200;
-  for (const p of orte[MARKEN[art].typ]) if (p.art === art) { const m = meter(p, { la, lo }); if (m < d) { d = m; best = p; } }
+  for (const p of orte[MARKEN[art].typ]) if (p.art === art && (!wort || kennwort(p.von) === wort)) { const m = meter(p, { la, lo }); if (m < d) { d = m; best = p; } }
   return best;
 }
