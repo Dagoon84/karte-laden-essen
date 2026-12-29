@@ -248,6 +248,38 @@ class Oberflaeche(unittest.TestCase):
         s.click(".weg .eintrag")
         expect(s.locator("#umweg")).to_have_text("5 min Umweg")
 
+    def suche_kassel(self, s):
+        self.photon = lambda r: r.fulfill(json={"features": [{"properties": {"name": "Kassel", "countrycode": "DE", "type": "city"}, "geometry": {"coordinates": [9.48, 51.26]}}]})
+        s.fill("#suche", "Kassel")
+        s.click("#v-haupt [role=option]")
+
+    def test_suche_zeigt_punkt_und_umkreis(self):
+        s = self.seite()  # McDonald's liegt 4,7 km vom gesuchten Punkt entfernt, KFC 7,2 km
+        self.suche_kassel(s)
+        expect(s.locator(".ziel")).to_be_visible()
+        expect(s.locator("#lage")).to_have_text("2 Stopps bis 10 km um Kassel")
+        s.click("#umkreis [data-w='5000']")
+        expect(s.locator(LISTE)).to_have_count(1)
+        expect(s.locator(LISTE)).to_contain_text("McDonald's")
+        s.wait_for_function("/k=1[12]/.test(location.hash)")  # der Kreis füllt das Bild
+        s.reload()
+        s.wait_for_selector(LISTE)
+        expect(s.locator("#umkreis-wahl")).to_be_hidden()
+        self.suche_kassel(s)
+        expect(s.locator("#lage")).to_have_text("1 Stopp bis 5 km um Kassel")
+        s.fill("#suche", "")
+        expect(s.locator(".ziel")).to_have_count(0)
+        expect(s.locator("#umkreis-wahl")).to_be_hidden()
+
+    def test_umkreis_ruht_auf_der_route(self):
+        s = self.seite(ziel=ROUTE, warte=None)
+        s.wait_for_selector("#lage:has-text('Astadt')")
+        self.suche_kassel(s)
+        expect(s.locator(".ziel")).to_have_count(0)
+        s.click("[data-tab=route]")
+        s.click("#route-leer")
+        expect(s.locator(".ziel")).to_be_visible()
+
     def test_route_zuruecksetzen(self):
         s = self.seite(ziel=ROUTE, warte=None)
         s.click("[data-tab=route]")

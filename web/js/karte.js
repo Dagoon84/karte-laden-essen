@@ -14,8 +14,8 @@ const FONT = '"Barlow Semi Condensed", system-ui, sans-serif';
 const leer = () => ({ type: "FeatureCollection", features: [] });
 const punkt = (p, properties) => ({ type: "Feature", properties, geometry: { type: "Point", coordinates: [p.lo, p.la] } });
 
-let map, daten = { orte: leer(), umkreis: leer(), verbindung: leer(), nah: leer(), route: leer() };
-let liste = [], filter = null, gewaehlt = null, routenModus = false, rueckruf = {}, bereit = false, position = null, ortMarker;
+let map, daten = { orte: leer(), umkreis: leer(), verbindung: leer(), nah: leer(), route: leer(), ziel: leer() };
+let liste = [], filter = null, gewaehlt = null, routenModus = false, rueckruf = {}, bereit = false, position = null, ortMarker, ziel = null, zielMarker;
 
 // ── Symbole: auf Abruf gezeichnete Verkehrsschilder ─────────────────────────
 const DICHTE = 2;
@@ -145,6 +145,8 @@ function ebenen() {
   if (map.getSource("openmaptiles")) map.addLayer({ id: "autobahn", type: "symbol", source: "openmaptiles", "source-layer": "transportation_name", minzoom: 7,
     filter: ["all", ["==", ["get", "class"], "motorway"], ["==", ["slice", ["coalesce", ["get", "ref"], ""], 0, 1], "A"]],
     layout: { "symbol-placement": ["step", ["zoom"], "point", 9, "line"], "symbol-spacing": 320, "icon-image": ["concat", "a|", ["get", "ref"]], "icon-rotation-alignment": "viewport", "icon-padding": 14 } });
+  map.addLayer({ id: "ziel-f", type: "fill", source: "ziel", paint: { "fill-color": linie, "fill-opacity": 0.06 } });
+  map.addLayer({ id: "ziel-l", type: "line", source: "ziel", paint: { "line-color": linie, "line-width": 2.5 } });
   map.addLayer({ id: "umkreis-f", type: "fill", source: "umkreis", paint: { "fill-color": linie, "fill-opacity": 0.08 } });
   map.addLayer({ id: "umkreis-l", type: "line", source: "umkreis", paint: { "line-color": linie, "line-width": 1.5, "line-dasharray": [3, 2], "line-opacity": 0.75 } });
   map.addLayer({ id: "route-r", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#fff", "line-width": ["interpolate", ["linear"], ["zoom"], 5, 6, 14, 12] } });
@@ -194,7 +196,7 @@ export function zeige(neueListe, neuerFilter, route = false) {
 // Umkreis, Verbindungslinien und Ladesäulen: ab Zoom 13 für alle sichtbaren Stopps, sonst nur für den gewählten
 function kreis(p, r) {
   const c = [], dy = r / 111320, dx = dy / Math.cos(p.la * Math.PI / 180);
-  for (let i = 0; i <= 48; i++) c.push([p.lo + dx * Math.cos(i * Math.PI / 24), p.la + dy * Math.sin(i * Math.PI / 24)]);
+  for (let i = 0; i <= 96; i++) c.push([p.lo + dx * Math.cos(i * Math.PI / 48), p.la + dy * Math.sin(i * Math.PI / 48)]);
   return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [c] } };
 }
 const meterJePixel = (la, z) => 78271.5 * Math.cos(la * Math.PI / 180) / 2 ** z;
@@ -272,6 +274,19 @@ export function zeigePosition(p) {
   } else ortMarker.setLngLat([p.lo, p.la]);
 }
 
+/** Gesuchter Ort als Punkt mit seinem Suchkreis (radius in Metern); null nimmt beides weg */
+export function zeigeZiel(p, radius) {
+  ziel = p && { p, radius };
+  setze("ziel", p ? { type: "FeatureCollection", features: [kreis(p, radius)] } : leer());
+  if (!map) return;
+  zielMarker?.remove(); zielMarker = null;
+  if (!p) return;
+  const el = document.createElement("div"); el.className = "ziel"; el.setAttribute("role", "img"); el.setAttribute("aria-label", `Gesuchter Ort: ${p.name}`);
+  zielMarker = new maplibregl.Marker({ element: el }).setLngLat([p.lo, p.la]).addTo(map);
+}
+/** Den ganzen Suchkreis zeigen */
+export const rahmeKreis = (p, radius) => rahme(kreis(p, radius).geometry.coordinates[0]);
+
 export async function thema(dunkel) {
   if (!map) return;
   bereit = false;
@@ -308,5 +323,6 @@ export async function start(opt) {
   });
   map.on("mousemove", (e) => { map.getCanvas().style.cursor = bereit && unter(e) ? "pointer" : ""; });
   if (position) zeigePosition(position);
+  if (ziel) { zeigeZiel(ziel.p, ziel.radius); rahmeKreis(ziel.p, ziel.radius); }
   return map;
 }

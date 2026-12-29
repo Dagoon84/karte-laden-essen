@@ -42,7 +42,23 @@ function aendereGemerkt(tun) {
   return ok;
 }
 
+const UMKREISE = [5000, 10000, 25000, 50000];
+let umkreis = merke.lies("umkreis", 10000);
+if (!UMKREISE.includes(umkreis)) umkreis = 10000;
 const bezug = () => ziel || ich;
+/** Gesuchter Ort: Punkt und Suchkreis auf der Karte, die Liste zeigt genau die Stopps darin. Auf einer Route ruht beides. */
+const suchkreis = () => (ziel && !fahrt ? ziel : null);
+const imUmkreis = () => stopps.filter((s) => meter(ziel, s.p) <= umkreis);
+function setzeZiel(o, hin = true) {
+  ziel = o; gezeigt = 40;
+  zeichneZiel(); zeichneListe(); zeichneLage();
+  if (hin && suchkreis()) karte.rahmeKreis(ziel, umkreis);
+}
+function zeichneZiel() {
+  $("umkreis-wahl").hidden = !suchkreis();
+  segmente($("umkreis"), UMKREISE.map((m) => [m, mText(m)]), umkreis, (v) => { umkreis = +v; merke.schreib("umkreis", umkreis); setzeZiel(ziel); document.querySelector(`#umkreis [data-w="${v}"]`)?.focus(); });
+  karte.zeigeZiel(suchkreis(), umkreis);
+}
 const titel = anbieter;
 
 // ── Bausteine ───────────────────────────────────────────────────────────────
@@ -134,7 +150,7 @@ function rechne() {
   } else stopps = auswahl(f, offenPruefer());
   merke.schreib("filter", { ...f, marken: [...f.marken] });
   karte.zeige(fahrt ? fahrtSicht() : stopps, fahrt ? { ...f, modus: "kombi" } : f, !!fahrt);
-  zeichneFilter(); zeichneListe(); zeichneLage();
+  zeichneFilter(); zeichneZiel(); zeichneListe(); zeichneLage();
   if (fahrt) zeichneRoute();
   if (offenerOrt) zeichneBlatt();
 }
@@ -146,12 +162,13 @@ function zeichneListe() {
   try { drin = karte.imBild(); } catch { /* Karte noch nicht da oder kein WebGL */ }
   const quelle = fahrt ? fahrtSicht() : stopps;
   const b = bezug(), m = (!kartenFehler && karteMitte()) || b;
-  sicht = quelle.filter((s) => drin(s.p));
-  const punkt = b && drin(b) ? b : m;
+  const kreis = suchkreis();
+  sicht = kreis ? imUmkreis() : quelle.filter((s) => drin(s.p));
+  const punkt = kreis || (b && drin(b) ? b : m);
   if (punkt) { for (const s of sicht) s.d = meter(punkt, s.p); sicht.sort((x, y) => x.d - y.d); }
   const was = f.modus === "kombi" ? ["Stopp", "Stopps"] : ["Ort", "Orte"];
   $("liste-kopf").textContent = `${zahl(sicht.length)} ${was[sicht.length === 1 ? 0 : 1]}`;
-  $("liste-unter").textContent = sicht.length ? !punkt ? "in ganz Deutschland" : `${m === b ? "" : "im Kartenausschnitt, "}${b && punkt === b ? (ziel ? `nächste zu ${ziel.name} zuerst` : "nächste zuerst") : "von der Kartenmitte aus"}` : "";
+  $("liste-unter").textContent = kreis ? `höchstens ${mText(umkreis)} Luftlinie von ${ziel.name}, nächste zuerst` : sicht.length ? !punkt ? "in ganz Deutschland" : `${m === b ? "" : "im Kartenausschnitt, "}${b && punkt === b ? (ziel ? `nächste zu ${ziel.name} zuerst` : "nächste zuerst") : "von der Kartenmitte aus"}` : "";
   $("liste").innerHTML = sicht.length ? sicht.slice(0, gezeigt).map((s) => eintrag(s)).join("") : leereListe(quelle, punkt);
   $("mehr").hidden = sicht.length <= gezeigt;
 }
@@ -159,7 +176,7 @@ const karteMitte = () => { try { return karte.mitte(); } catch { return null; } 
 function leereListe(quelle, punkt) {
   if (!quelle.length) return `<li class="leer"><b>Kein Ort passt zu deinen Filtern.</b><button class="knopf" data-tu="zuruecksetzen">Filter zurücksetzen</button></li>`;
   const n = punkt && quelle.reduce((x, s) => { const d = meter(punkt, s.p); return !x || d < x.d ? { s, d } : x; }, null);
-  return `<li class="leer"><b>In diesem Kartenausschnitt gibt es keinen Stopp.</b>${n ? `<button class="knopf" data-id="${esc(n.s.p.id)}">Nächsten zeigen (${mText(n.d)})</button>` : ""}</li>`;
+  return `<li class="leer"><b>${suchkreis() ? `Im Umkreis von ${mText(umkreis)}` : "In diesem Kartenausschnitt"} gibt es keinen Stopp.</b>${n ? `<button class="knopf" data-id="${esc(n.s.p.id)}">Nächsten zeigen (${mText(n.d)})</button>` : ""}</li>`;
 }
 
 function zeichneLage() {
@@ -167,6 +184,7 @@ function zeichneLage() {
   el.hidden = false;
   if (fahrt) { const n = fahrtSicht().length; el.innerHTML = `<b>${esc(fahrt.von.name)} → ${esc(fahrt.nach.name)}</b> ${zahl(n)} ${n === 1 ? "Stopp" : "Stopps"} ${icon("zu")}`; el.setAttribute("aria-label", "Route beenden"); el.disabled = false; return; }
   el.disabled = true; el.removeAttribute("aria-label");
+  if (suchkreis()) { const n = imUmkreis().length; el.innerHTML = `<b>${zahl(n)} ${f.modus === "kombi" ? (n === 1 ? "Stopp" : "Stopps") : (n === 1 ? "Ort" : "Orte")}</b> bis ${mText(umkreis)} um ${esc(ziel.name)}`; return; }
   el.innerHTML = f.modus === "kombi" ? `<b>${zahl(stopps.length)} ${stopps.length === 1 ? "Stopp" : "Stopps"}</b> Ladesäule bis ${mText(f.m)}` : `<b>${zahl(stopps.length)} Orte</b> Essen und Laden einzeln`;
 }
 
@@ -412,7 +430,7 @@ function standort() {
 }
 async function zuMir() {
   $("ort").classList.add("laeuft");
-  try { const p = await standort(); ziel = null; $("suche").value = ""; if (handy()) wechsle("karte"); karte.fahre(p, 12); zeichneListe(); }
+  try { const p = await standort(); $("suche").value = ""; setzeZiel(null); if (handy()) wechsle("karte"); karte.fahre(p, 12); zeichneListe(); }
   catch (e) { melde(e.message); }
   $("ort").classList.remove("laeuft");
 }
@@ -549,7 +567,7 @@ function verdrahte() {
   wischen();
   document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || $("info").open) return; if (!$("filter").hidden) filterOffen(false); else schliesse(); });
 
-  suchfeld("haupt", (o) => { if (!o) { if (ziel) { ziel = null; zeichneListe(); } return; } ziel = o; if (handy()) wechsle(tab === "liste" ? "liste" : "karte"); karte.fahre(o, o.gross || 13); });
+  suchfeld("haupt", (o) => { if (!o) { if (ziel) setzeZiel(null); return; } if (handy()) wechsle(tab === "liste" ? "liste" : "karte"); setzeZiel(o); });
   for (const k of ["von", "nach"]) suchfeld(k, (o) => { gewaehlt[k] = o; if (o) $("route-fehler").hidden = true; zeigeLeeren(); });
   $("tausch").onclick = () => { [gewaehlt.von, gewaehlt.nach] = [gewaehlt.nach, gewaehlt.von]; [$("von").value, $("nach").value] = [$("nach").value, $("von").value]; };
   $("route-leer").onclick = leereRoute;

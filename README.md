@@ -8,6 +8,7 @@ Karte für Elektroautos in Deutschland: McDonald's, Burger King und KFC mit Schn
 
 ## Was sie kann
 - **Stopps finden:** Restaurants, bei denen eine Säule von EnBW, Aral pulse, Tesla, Ionity oder E.ON höchstens 50 m bis 1 km entfernt ist. Alternativ alle Orte einzeln.
+- **Ort suchen:** Der Ort erscheint als Punkt mit Suchkreis (5 bis 50 km), die Liste zeigt die Stopps darin.
 - **Live-Belegung:** „5 von 8 frei“ im Stopp, in der Liste und nah herangezoomt auf der Karte, soweit der Betreiber es meldet.
 - **Sonstige Säulen:** rund 58.000 Standorte aller übrigen Anbieter, im Filter zuschaltbar (anfangs aus).
 - **Route planen:** Start und Ziel eingeben, die Stopps entlang der Strecke erscheinen in Fahrtrichtung mit Kilometer, Ankunftszeit und Umweg. „Pause nach etwa 2 h“ grenzt sie ein.
