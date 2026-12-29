@@ -367,7 +367,7 @@ function suchfeld(art, uebernimm) {
   const nimm = async (o) => {
     clearTimeout(uhrwerk); lauf++; // eine noch laufende Suche klappt die Vorschläge sonst wieder auf
     zu(); feld.blur();
-    if (o.hier) { feld.value = "Standort wird gesucht …"; try { o = { name: "Mein Standort", ...(await standort()) }; } catch (e) { feld.value = ""; melde(e.message); return; } }
+    if (o.hier) { feld.value = "Standort wird gesucht …"; try { o = { name: "Mein Standort", ...(await standort()) }; } catch (e) { feld.value = ""; melde(e.message); return; } if (!feld.value) return; }
     else merke.schreib("letzte", [o, ...merke.lies("letzte", []).filter((x) => x.name !== o.name || x.wo !== o.wo)].slice(0, 5));
     feld.value = o.name; uebernimm(o);
   };
@@ -419,21 +419,33 @@ async function zuMir() {
 
 // ── Route ───────────────────────────────────────────────────────────────────
 function abfahrt() { const v = $("abfahrt").value; return v ? new Date(v) : new Date(); }
+let planung = 0; // zählt mit, damit eine zurückgesetzte Route nicht nachträglich auftaucht
+const zeigeLeeren = () => { $("route-leer").hidden = !(fahrt || $("von").value || $("nach").value || $("abfahrt").value); };
+const planenBereit = () => { $("planen").disabled = false; $("planen").textContent = "Stopps suchen"; };
+/** Route beenden und Start, Ziel und Abfahrt leeren; der Abstand zur Strecke bleibt als Vorliebe stehen */
+function leereRoute() {
+  planung++; gewaehlt.von = gewaehlt.nach = null;
+  for (const id of ["von", "nach", "abfahrt"]) $(id).value = "";
+  $("abfahrt-jetzt").hidden = $("route-fehler").hidden = true;
+  if (fahrt) beendeRoute();
+  planenBereit(); zeigeLeeren(); $("route-kopf").focus({ preventScroll: true }); $("panel").scrollTop = 0;
+}
 async function plane(rahmen = true) {
   const fehler = $("route-fehler"); fehler.hidden = true;
   const { von, nach } = gewaehlt;
   if (!von || !nach) { fehler.textContent = !von ? "Wähle einen Start aus den Vorschlägen." : "Wähle ein Ziel aus den Vorschlägen."; fehler.hidden = false; $(!von ? "von" : "nach").focus(); return; }
-  const knopf = $("planen"); knopf.disabled = true; knopf.textContent = "Strecke wird berechnet …";
+  const nr = ++planung, knopf = $("planen"); zeigeLeeren(); knopf.disabled = true; knopf.textContent = "Strecke wird berechnet …";
   try {
     const r = await holeRoute(von, nach);
+    if (nr !== planung) return;
     schliesse(false); anfahrtWeg(); pause = 0;
     fahrt = { ...r, von, nach, umwege: new Map(), abstand: strecke(r.linie), start: abfahrt() };
     karte.zeigeRoute(r.linie); rechne();
     if (rahmen) try { karte.rahme(r.linie); } catch { /* ohne Karte */ }
     adresse();
     $("route-ergebnis").scrollIntoView({ block: "start", behavior: "smooth" });
-  } catch (e) { fehler.textContent = navigator.onLine ? e.message : "Für die Routenplanung brauchst du Netz."; fehler.hidden = false; }
-  knopf.disabled = false; knopf.textContent = "Stopps suchen";
+  } catch (e) { if (nr !== planung) return; fehler.textContent = navigator.onLine ? e.message : "Für die Routenplanung brauchst du Netz."; fehler.hidden = false; }
+  finally { if (nr === planung) planenBereit(); }
 }
 function beendeRoute() {
   fahrt = null; pause = 0; schliesse(false); karte.zeigeRoute(null); $("route-ergebnis").hidden = true; rechne(); adresse();
@@ -538,12 +550,13 @@ function verdrahte() {
   document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || $("info").open) return; if (!$("filter").hidden) filterOffen(false); else schliesse(); });
 
   suchfeld("haupt", (o) => { if (!o) { if (ziel) { ziel = null; zeichneListe(); } return; } ziel = o; if (handy()) wechsle(tab === "liste" ? "liste" : "karte"); karte.fahre(o, o.gross || 13); });
-  for (const k of ["von", "nach"]) suchfeld(k, (o) => { gewaehlt[k] = o; if (o) $("route-fehler").hidden = true; });
+  for (const k of ["von", "nach"]) suchfeld(k, (o) => { gewaehlt[k] = o; if (o) $("route-fehler").hidden = true; zeigeLeeren(); });
   $("tausch").onclick = () => { [gewaehlt.von, gewaehlt.nach] = [gewaehlt.nach, gewaehlt.von]; [$("von").value, $("nach").value] = [$("nach").value, $("von").value]; };
+  $("route-leer").onclick = leereRoute;
   $("route-form").onsubmit = (e) => { e.preventDefault(); plane(); };
   const wege = () => segmente($("korridor"), [[1000, "1 km"], [2000, "2 km"], [5000, "5 km"], [10000, "10 km"]], korridor, (v) => { korridor = +v; merke.schreib("korridor", korridor); wege(); if (fahrt) rechne(); });
   wege();
-  $("abfahrt").onchange = () => { $("abfahrt-jetzt").hidden = !$("abfahrt").value; if (fahrt) { fahrt.start = abfahrt(); rechne(); } };
+  $("abfahrt").onchange = () => { $("abfahrt-jetzt").hidden = !$("abfahrt").value; zeigeLeeren(); if (fahrt) { fahrt.start = abfahrt(); rechne(); } };
   $("abfahrt-jetzt").onclick = () => { $("abfahrt").value = ""; $("abfahrt").onchange(); };
 
   $("info-btn").onclick = () => $("info").showModal();

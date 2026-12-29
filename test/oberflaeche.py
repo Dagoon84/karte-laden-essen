@@ -248,6 +248,33 @@ class Oberflaeche(unittest.TestCase):
         s.click(".weg .eintrag")
         expect(s.locator("#umweg")).to_have_text("5 min Umweg")
 
+    def test_route_zuruecksetzen(self):
+        s = self.seite(ziel=ROUTE, warte=None)
+        s.click("[data-tab=route]")
+        s.wait_for_selector(".weg .eintrag")
+        s.fill("#abfahrt", "2027-01-13T08:00")
+        s.click("#route-leer")
+        for feld in ("#von", "#nach", "#abfahrt"):
+            expect(s.locator(feld)).to_have_value("")
+        for weg in ("#route-ergebnis", "#route-leer", "#abfahrt-jetzt"):
+            expect(s.locator(weg)).to_be_hidden()
+        s.wait_for_function("!location.hash.includes('r=')")
+        s.click("#planen")
+        expect(s.locator("#route-fehler")).to_contain_text("Wähle einen Start")
+
+    def test_zuruecksetzen_waehrend_die_strecke_berechnet_wird(self):
+        offen = []
+        self.osrm = offen.append
+        s = self.seite(ziel=ROUTE, warte=None)
+        s.click("[data-tab=route]")
+        expect(s.locator("#planen")).to_be_disabled()
+        s.click("#route-leer")
+        expect(s.locator("#planen")).to_be_enabled()
+        strecke(offen[0])
+        s.wait_for_timeout(400)
+        expect(s.locator("#route-ergebnis")).to_be_hidden()
+        expect(s.locator("#von")).to_have_value("")
+
     def test_fahrzeit_ohne_webgl(self):
         c = self.kontext(geolocation={"latitude": 51.31, "longitude": 9.51}, permissions=["geolocation"])
         s = self.seite(c, vorher="const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)?null:g.call(this,t,...a)}")

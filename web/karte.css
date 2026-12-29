@@ -98,6 +98,7 @@ fieldset.wahl { border: 0; min-width: 0; } .wahl legend { font-size: 15px; color
 
 /* ── Listen ──────────────────────────────────────────────────────────────── */
 .ansicht-kopf { padding: 14px 16px 8px; } .ansicht-kopf h2 { font-size: 26px; } .ansicht-kopf p { color: var(--leise); font-size: 15px; }
+.ansicht-kopf.mit-knopf { display: grid; grid-template-columns: 1fr auto; align-items: center; min-height: 66px; } .ansicht-kopf.mit-knopf p { grid-column: 1 / -1; }
 .liste, .weg, .saeulen { list-style: none; }
 .liste > li + li, .weg > li + li .eintrag { border-top: 1px solid var(--linie); }
 .eintrag { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 12px 16px; text-align: left; }
